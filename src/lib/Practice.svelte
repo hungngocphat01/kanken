@@ -6,7 +6,7 @@
   import type { Attempt } from "./attempt.svelte";
 
   import X from "@lucide/svelte/icons/x";
-  import PenTool from "@lucide/svelte/icons/pen-tool";
+
   import Pad from "./Pad.svelte";
   import type { Task, Index } from "./study";
   let {
@@ -14,14 +14,14 @@
     attempt,
     index,
     save,
-    penOnly,
+    fingerEnabled,
     toggle,
   }: {
     task: Task;
     attempt: Attempt;
     index: Index;
     save: (answers: boolean[]) => void;
-    penOnly: boolean;
+    fingerEnabled: boolean;
     toggle: () => void;
   } = $props();
   let chars = $derived(task.ids.map((id) => index.chars.get(id)!));
@@ -66,7 +66,7 @@
           bind:this={pads[i]}
           strokes={attempt.ink[i]}
           locked={reveal}
-          {penOnly}
+          {fingerEnabled}
           changed={() => attempt.order.push(i)}
           label={"Ô viết " + (i + 1)}
         />
@@ -108,13 +108,13 @@
       <button onclick={clear} disabled={!attempt.order.length}>
         <Eraser size={17} />Xóa hết
       </button>
-      <button aria-pressed={penOnly} onclick={toggle}>
-        <PenTool size={17} />Chỉ bút
+      <button aria-pressed={fingerEnabled} onclick={toggle}>
+        <span class="switch" aria-hidden="true"></span>Dùng ngón tay
       </button>
     </div>
     <p class="hint">
-      {penOnly
-        ? "Đang dùng bút. Tắt “Chỉ bút” để viết bằng tay."
+      {!fingerEnabled
+        ? "Viết bằng bút hoặc bật “Dùng ngón tay”."
         : word
           ? "Viết từng chữ Kanji theo thứ tự, bỏ qua hiragana."
           : "Viết từ trí nhớ. Bạn có thể để trống nếu chưa nhớ."}
@@ -216,6 +216,33 @@
   }
   .tools button[aria-pressed="true"] {
     color: var(--red);
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    background: #aaa;
+    width: 30px;
+    height: 18px;
+    padding: 3px;
+    border-radius: 20px;
+  }
+  .switch::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: white;
+  }
+  [aria-pressed="true"] .switch {
+    background: var(--red);
+    justify-content: flex-end;
+  }
+  @media (max-width: 420px) {
+    .tools button {
+      font-size: 13px;
+      gap: 5px;
+      padding: 2px;
+    }
   }
   .ratings button {
     border: 1px solid var(--red);

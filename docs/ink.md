@@ -6,7 +6,7 @@ The learner needs to see whether a dot, hook or crossing landed correctly. Tune 
 
 ## Input and drawing
 
-- Use [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events). Apply touch-action: none to the writing surface alone. Capture the active pointer on contact. Ignore additional contacts until release. Offer pen-only input for palm contact while keeping controls tappable.
+- Use [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events). Apply touch-action: none to the writing surface alone. Capture the active pointer on contact. A pen takes priority over a resting finger. If the initial down is missing, start from the first available pen move with the tip down. Accept stylus touch events on the pad and suppress duplicate pointer samples until lift. Keep controls tappable.
 - Record coordinates relative to the square, pressure and time. Consume [coalesced samples](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/getCoalescedEvents) where available. The ordinary event suffices elsewhere. Discard an interrupted stroke on cancellation or unexpected capture loss.
 - Draw directly to Canvas 2D once per animation frame. Keep completed ink on a separate layer so only the current stroke needs recomputing. Size the backing store for device pixel ratio. Replay normalized strokes on rotation and resize.
 - Use [perfect-freehand](https://github.com/steveruizok/perfect-freehand) for stroke outlines. Start with low streamlining to limit lag. Use real pen pressure when meaningful and simulated pressure for finger input. Follow the latest sample with the live tip. Smooth the outline with quadratic curves and request a desynchronized live canvas where available. A tap must leave a visible dot.
@@ -26,6 +26,6 @@ Ship the smooth pen first. Fountain pen and pencil are future design ideas.
 
 ## Acceptance on hardware
 
-Run in Safari on iPad with Apple Pencil and on iPhone with a finger. Default to finger input on iPhone. Keep pen-only preference local to each device so iPad settings cannot disable phone practice. Keep the pad and reveal action reachable in portrait, with navigation outside the drawing area.
+Run in Safari on iPad with Apple Pencil and on iPhone with a finger. Finger drawing defaults off on every device. Enable **Dùng ngón tay** on the phone. Remember the switch in the local browser. Keep the pad and reveal action reachable in portrait, with navigation outside the drawing area.
 
 Write 永 for hooks and changing directions, 口 for corners, 三 for rapid lifts and 語 for dense strokes. Check that dots survive, separate strokes stay separate, corners stay sharp and ink follows the tip. Rest a palm while using pen-only mode. Drag beyond the edge, rotate, undo and reveal. Check scrolling outside the pad and accidental taps near grading controls. Record browser, device and input method. Browser automation alone cannot establish pen feel.

@@ -49,7 +49,7 @@
   let ready = $state(false);
   let profile = $state(1),
     menu = $state(false),
-    penOnly = $state(false);
+    fingerEnabled = $state(false);
   let page = $state<Page>("grade"),
     draft = $state({ ...defaults });
   let index = $state.raw<Index>();
@@ -112,7 +112,7 @@
   onMount(() => {
     ready = true;
     select(Number(localStorage.getItem("kanken.profile")) === 2 ? 2 : 1);
-    penOnly = localStorage.getItem("kanken.pen") === "true";
+    fingerEnabled = localStorage.getItem("kanken.finger") === "true";
     fetch("/catalog.json")
       .then((r) => r.json())
       .then((data) => (index = makeIndex(data)))
@@ -163,8 +163,8 @@
     if (p) persist({ ...p, settings: { ...p.settings, mode } });
   }
   function toggle() {
-    penOnly = !penOnly;
-    localStorage.setItem("kanken.pen", String(penOnly));
+    fingerEnabled = !fingerEnabled;
+    localStorage.setItem("kanken.finger", String(fingerEnabled));
   }
 </script>
 
@@ -369,7 +369,7 @@
         task={p.queue[0]}
         {index}
         {save}
-        {penOnly}
+        {fingerEnabled}
         {toggle}
       />
     {/key}

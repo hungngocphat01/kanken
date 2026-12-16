@@ -5,19 +5,20 @@
   let {
     strokes,
     locked,
-    penOnly,
+    fingerEnabled,
     changed,
     label,
   }: {
     strokes: Stroke[];
     locked: boolean;
-    penOnly: boolean;
+    fingerEnabled: boolean;
     changed: () => void;
     label: string;
   } = $props();
   let surface: HTMLDivElement, base: HTMLCanvasElement, live: HTMLCanvasElement;
   let active: Stroke | undefined,
     pointer = -1,
+    stylus: number | undefined,
     frame = 0,
     box: DOMRect;
   function erase(canvas: HTMLCanvasElement) {
@@ -56,26 +57,38 @@
     frame = 0;
     active = undefined;
     pointer = -1;
+    stylus = undefined;
     erase(live);
   }
   function resize() {
-    cancel();
     const size = Math.max(
       1,
       Math.round(surface.getBoundingClientRect().width * devicePixelRatio),
     );
+    if (base.width === size && base.height === size) return;
+    if (active) box = surface.getBoundingClientRect();
     for (const canvas of [base, live]) {
       canvas.width = canvas.height = size;
       canvas.getContext("2d")!.scale(size / 400, size / 400);
     }
     replay();
+    if (active) draw(live, active);
   }
   onMount(() => {
     live.getContext("2d", { desynchronized: true });
     const observer = new ResizeObserver(resize);
     observer.observe(surface);
+    const events = [
+      "touchstart",
+      "touchmove",
+      "touchend",
+      "touchcancel",
+    ] as const;
+    for (const name of events)
+      surface.addEventListener(name, pencil, { passive: false });
     resize();
     return () => {
+      for (const name of events) surface.removeEventListener(name, pencil);
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
@@ -83,36 +96,26 @@
   $effect(() => {
     if (locked) cancel();
   });
-  function sample(e: PointerEvent) {
-    const s = active!;
-    s.points.push([
+  function sample(e: PointerEvent | Touch, time: number) {
+    const pressure = "pressure" in e ? e.pressure : e.force;
+    active!.points.push([
       ((e.clientX - box.left) * 400) / box.width,
       ((e.clientY - box.top) * 400) / box.height,
-      e.pressure || 0.5,
-      e.timeStamp,
+      pressure || 0.5,
+      time,
     ]);
   }
-  function start(e: PointerEvent) {
-    if (
-      locked ||
-      active ||
-      e.button !== 0 ||
-      (penOnly && e.pointerType !== "pen")
-    )
-      return;
-    e.preventDefault();
+  function begin(pen: boolean) {
+    if (active) {
+      // A resting hand or an unfinished contact must not block a new tip-down.
+      if (pointer !== -1 && surface.hasPointerCapture(pointer))
+        surface.releasePointerCapture(pointer);
+      cancel();
+    }
     box = surface.getBoundingClientRect();
-    pointer = e.pointerId;
-    surface.setPointerCapture(pointer);
-    active = { points: [], pen: e.pointerType === "pen" };
-    sample(e);
-    draw(live, active);
+    active = { points: [], pen };
   }
-  function move(e: PointerEvent) {
-    if (pointer !== e.pointerId || !active) return;
-    const samples = e.getCoalescedEvents?.();
-    if (samples?.length) samples.forEach(sample);
-    else sample(e);
+  function paint() {
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -120,16 +123,81 @@
         if (active) draw(live, active);
       });
   }
-  function end(e: PointerEvent) {
-    if (pointer !== e.pointerId || !active) return;
-    sample(e);
+  function finish() {
+    if (!active) return;
     strokes.push(active);
     draw(base, active);
     cancel();
     changed();
   }
+  function start(e: PointerEvent) {
+    const pen = e.pointerType === "pen";
+    if (
+      locked ||
+      stylus !== undefined ||
+      (!pen && (!fingerEnabled || active || e.button !== 0))
+    )
+      return;
+    if (pen && e.button !== 0 && !(e.buttons & 1)) return;
+    e.preventDefault();
+    begin(pen);
+    pointer = e.pointerId;
+    surface.setPointerCapture(pointer);
+    sample(e, e.timeStamp);
+    draw(live, active!);
+  }
+  function move(e: PointerEvent) {
+    // Recover a missed down from the earliest buffered contact, never hover.
+    if (
+      pointer !== e.pointerId &&
+      e.pointerType === "pen" &&
+      e.buttons & 1 &&
+      !locked &&
+      stylus === undefined
+    ) {
+      begin(true);
+      pointer = e.pointerId;
+      surface.setPointerCapture(pointer);
+    }
+    if (pointer !== e.pointerId || !active) return;
+    const samples = e.getCoalescedEvents?.();
+    if (samples?.length) {
+      for (const point of samples) sample(point, point.timeStamp);
+    } else sample(e, e.timeStamp);
+    paint();
+  }
+  function end(e: PointerEvent) {
+    if (pointer !== e.pointerId || !active) return;
+    sample(e, e.timeStamp);
+    finish();
+  }
   function abort(e: PointerEvent) {
     if (pointer === e.pointerId) cancel();
+  }
+
+  // Safari can identify a Pencil independently of PointerEvent.pointerType.
+  // Once identified, use one touch stream through lift, ignoring duplicate pointers.
+  function pencil(e: TouchEvent) {
+    if (locked) return;
+    for (const t of e.changedTouches) {
+      if (e.type === "touchstart") {
+        if ((t as Touch & { touchType?: string }).touchType !== "stylus")
+          continue;
+        begin(true);
+        stylus = t.identifier;
+      }
+      if (t.identifier !== stylus) continue;
+      if (e.cancelable) e.preventDefault();
+      if (e.type === "touchcancel") {
+        cancel();
+        return;
+      }
+      sample(t, e.timeStamp);
+      if (e.type === "touchend") finish();
+      else if (e.type === "touchstart") draw(live, active!);
+      else paint();
+      return;
+    }
   }
   export function undo() {
     cancel();

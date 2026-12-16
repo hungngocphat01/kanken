@@ -41,6 +41,13 @@ try {
         .data.some((n) => n),
     );
   await page.getByRole("img", { name: "Ô viết 1" }).tap();
+  assert.equal(
+    await button("Dùng ngón tay").getAttribute("aria-pressed"),
+    "false",
+  );
+  assert.ok(!(await ink()));
+  await click("Dùng ngón tay");
+  await page.getByRole("img", { name: "Ô viết 1" }).tap();
   await page.waitForTimeout(120);
   assert.ok(await ink());
   await click("Hoàn tác");
@@ -73,6 +80,10 @@ try {
   );
   await open();
   await click("Tiếp tục");
+  assert.equal(
+    await button("Dùng ngón tay").getAttribute("aria-pressed"),
+    "true",
+  );
   for (let i = 0; i < 4; i++) {
     await click("Xem đáp án");
     await click("Nhớ");

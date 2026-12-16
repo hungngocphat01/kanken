@@ -16,7 +16,7 @@ Return to **Hôm nay** to resume, change the goal, or choose between individual,
 
 ## Writing and grading milestone
 
-**Xem đáp án** accepts a blank pad. Use **Hoàn tác** to undo strokes in drawing order across pads. **Chỉ bút** filters finger contact on the canvas only. Its setting stays in this browser. The pad stores normalized points in memory, draws live ink separately and redraws completed strokes on resize.
+**Xem đáp án** accepts a blank pad. Use **Hoàn tác** to undo strokes in drawing order across pads. **Dùng ngón tay** enables finger drawing alongside the pen. It starts off, including on iPhone, and stays local to this browser. The pad stores normalized points in memory, draws live ink separately and redraws completed strokes on resize.
 
 On reveal compare each square with the Japanese glyph next to it. Alternate Hán Việt readings appear together. For multiple readings the prompt uses up to three KANJIDIC glosses because the first Vietnamese sense may belong to a different reading. For example, the first meaning supplied for 弁 describes a hat. The example word translation comes from JMdict. 畑 lacks Hán Việt, so its cue uses a dash.
 
@@ -30,4 +30,4 @@ Progress is disposable. Clearing browser storage removes it. There is no server 
 
 ### Repeat the browser check
 
-With `npm run dev` running on localhost port 5173, run `npx playwright install webkit` once and `npm run test:browser`. The test uses an isolated browser context. It exercises onboarding, tapping, undo, a drawn stroke, reveal, reload, profile switching and a simulated due pair for 学校. See [physical acceptance checks](ink.md) for Pencil pressure, palm rejection, rotation and lag. WebKit emulation cannot verify these.
+With `npm run dev` running on localhost port 5173, run `npx playwright install webkit chromium` once and `npm run test:browser`. The test uses an isolated browser context. It exercises onboarding, tapping, undo, a drawn stroke, reveal, reload, profile switching and a simulated due pair for 学校. Chromium also simulates overlapping touch and pen contacts, a missed initial pointer event and stylus-only touch events. See [physical acceptance checks](ink.md) for Pencil pressure, palm rejection, rotation and lag. WebKit emulation cannot verify these.
