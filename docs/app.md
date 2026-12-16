@@ -12,7 +12,7 @@ The app and simulations share [retrieval and grading](../src/lib/retrieve.ts). T
 
 Choose one of two local profiles in the upper right. Anyone using the same browser can switch profiles. These are separate practice histories, without authentication. Pick a starting grade by its examples, then set a daily allowance of 5, 10, 15 or 20 new characters. Grades 2–6 offer earlier-grade revision for the first session. The initial session starts directly in mixed mode. A new profile has no due partners, so it begins with individual prompts.
 
-Return to **Hôm nay** to resume, change the goal, or choose between individual, compound and mixed practice for the next session. Compound mode explains missing partners and offers the switch back to mixed. Changing settings leaves the current queue intact.
+Return to **Hôm nay** to see progress and the next action. Open **Tùy chọn** to set the starting grade, change the goal or choose individual, compound or mixed practice for the next session. Compound mode explains missing partners and offers the switch back to mixed. Changing settings leaves the current queue intact.
 
 ## Session controls milestone
 
@@ -23,6 +23,12 @@ The vertical toolbar on the right contains the previous character, stroke undo, 
 - **Để buổi sau** moves past this character without a grade. A due card stays due. A new character gets priority for the next available new slot, subject to mode eligibility.
 - **Đã thuộc vĩnh viễn** requires confirmation. This profile stops receiving the character as a target, including inside compounds. The back arrow can undo the action in the current session.
 - Neither action consumes a new slot or produces a memory rating. Other characters in the same word retain their independent results.
+
+## Live pen settings and toolbar hints
+
+Each new study session shows the toolbar labels for two seconds. Pausing, resuming or changing cards leaves them hidden. Tap ⓘ in the upper right to restart the two-second hint.
+
+The sliders icon in the right toolbar opens **Cài đặt bút** alongside practice. It moves below the writing area if there is too little horizontal space. **Độ mượt** changes the stroke outline and replays existing ink from the original samples. **Kích thước ô** scales both writing and reference squares together. The browser remembers both values across cards and sessions, like the tracing switch. On narrow screens the two equal squares wrap if they cannot fit alongside each other.
 
 ## Writing and grading milestone
 

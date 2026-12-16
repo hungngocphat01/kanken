@@ -3,6 +3,7 @@
   import { getStroke } from "perfect-freehand";
   import type { Stroke } from "./attempt.svelte";
   let {
+    smoothing,
     guide,
     strokes,
     locked,
@@ -10,6 +11,7 @@
     changed,
     label,
   }: {
+    smoothing: number;
     guide?: string;
     strokes: Stroke[];
     locked: boolean;
@@ -26,12 +28,12 @@
   function erase(canvas: HTMLCanvasElement) {
     canvas.getContext("2d")!.clearRect(0, 0, 400, 400);
   }
-  function draw(canvas: HTMLCanvasElement, stroke: Stroke) {
+  function draw(canvas: HTMLCanvasElement, stroke: Stroke, amount = smoothing) {
     const ctx = canvas.getContext("2d")!;
     const path = getStroke(stroke.points, {
       size: 10,
       thinning: 0.36,
-      smoothing: 0.72,
+      smoothing: amount / 100,
       streamline: 0.1,
       simulatePressure: !stroke.pen,
       // Let the live tip reach the latest sample even when smoothing.
@@ -50,9 +52,9 @@
     }
     ctx.fill();
   }
-  function replay() {
+  function replay(amount = smoothing) {
     erase(base);
-    for (const s of strokes) draw(base, s);
+    for (const s of strokes) draw(base, s, amount);
   }
   function cancel() {
     cancelAnimationFrame(frame);
@@ -97,6 +99,10 @@
   });
   $effect(() => {
     if (locked) cancel();
+  });
+  $effect(() => {
+    // Re-render from the original samples so adjusting the slider is reversible.
+    if (base) replay(smoothing);
   });
   function sample(e: PointerEvent | Touch, time: number) {
     const pressure = "pressure" in e ? e.pressure : e.force;

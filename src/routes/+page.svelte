@@ -14,6 +14,7 @@
   import "@fontsource-variable/inter/index.css";
   import "./style.css";
   import { Attempt } from "$lib/attempt.svelte";
+  import Info from "@lucide/svelte/icons/info";
   import Practice from "$lib/Practice.svelte";
   import {
     makeIndex,
@@ -53,6 +54,15 @@
   let dialog = $state<HTMLDialogElement>();
   let extra = $state(5);
   let ready = $state(false);
+  let smoothing = $state(72);
+  let padSize = $state(90);
+  let showLabels = $state(false);
+  let labelTimer: number;
+  function explainTools() {
+    window.clearTimeout(labelTimer);
+    showLabels = true;
+    labelTimer = window.setTimeout(() => (showLabels = false), 2000);
+  }
   let profile = $state(1),
     menu = $state(false),
     overlay = $state(false),
@@ -107,6 +117,7 @@
   let mastered = $derived(outcomes.filter((x) => x.ok === "mastered").length);
   let setup = $derived(page === "grade" || page === "goal" || page === "home");
   function go(to: Page) {
+    if (to !== "practice") showLabels = false;
     page = to;
     menu = false;
     now = new Date();
@@ -130,6 +141,8 @@
   onMount(() => {
     ready = true;
     select(Number(localStorage.getItem("kanken.profile")) === 2 ? 2 : 1);
+    smoothing = Number(localStorage.getItem("kanken.smoothing") ?? 72);
+    padSize = Number(localStorage.getItem("kanken.padSize") ?? 90);
     overlay = localStorage.getItem("kanken.overlay") === "true";
     fingerEnabled = localStorage.getItem("kanken.finger") === "true";
     fetch("/catalog.json")
@@ -137,7 +150,10 @@
       .then((data) => (index = makeIndex(data)))
       .catch(() => (error = "Không tải được dữ liệu. Hãy thử tải lại trang."));
     const timer = setInterval(() => (now = new Date()), 10000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      window.clearTimeout(labelTimer);
+    };
   });
   function persist(next: Progress) {
     try {
@@ -162,8 +178,10 @@
       if (persist({ ...p, settings })) go("home");
     } else {
       const next = { settings, queue: [], session: -1, events: [] };
-      if (persist(begin(next, plan(index, next, new Date()).exercises)))
+      if (persist(begin(next, plan(index, next, new Date()).exercises))) {
         enterSession();
+        explainTools();
+      }
     }
   }
   function increase() {
@@ -188,6 +206,7 @@
     if (!p.queue.length) {
       if (!persist(begin(p, planned.exercises))) return;
       attempts = [];
+      explainTools();
     }
     enterSession();
   }
@@ -220,7 +239,7 @@
 {:else if setup}
   <div class="shell">
     <aside>{@render brand()}</aside>
-    <main>
+    <main class:home={page === "home"}>
       <header>
         {#if page === "goal" || (page === "grade" && p)}
           <button
@@ -281,6 +300,12 @@
           {:else if page === "goal"}
             {#if p}
               <h1>Tùy chọn</h1>
+              <label for="mode">Chế độ luyện viết</label>
+              <select id="mode" bind:value={draft.mode}>
+                {#each Object.entries(modes) as [mode, title]}
+                  <option value={mode}>{title}</option>
+                {/each}
+              </select>
               <label for="grade">Lớp bắt đầu</label>
               <select id="grade" bind:value={draft.grade}>
                 {#each samples as sample, i}<option value={i + 1}>
@@ -341,79 +366,78 @@
               <ArrowRight size={19} />
             </button>
           {:else if p && planned}
-            <div class="step">
-              Lớp {p.settings.grade} · {planned.today}/{p.settings.budget +
-                planned.extra} chữ mới hôm nay
-            </div>
-            <h1>{p.queue.length ? "Tiếp tục buổi học" : "Hôm nay"}</h1>
-            {#if p.queue.length}
-              <p>
-                Bạn đã hoàn thành {results.length} bài. Còn {p.queue.length} bài trong
-                buổi học này.
-              </p>
-            {:else}
-              <p>
-                {planned.counts.reviews} chữ cần ôn · {planned.counts.new} chữ mới
-              </p>
-              <h2>Chế độ luyện viết</h2>
-              <div class="choices">
-                {#each Object.entries(modes) as [mode, title]}<button
-                    aria-pressed={p.settings.mode === mode}
-                    onclick={() => changeMode(mode as Mode)}
-                  >
-                    {title}
-                  </button>{/each}
+            {@const readyToStudy =
+              p.queue.length > 0 || planned.exercises.length > 0}
+            {@const noPair =
+              !readyToStudy &&
+              p.settings.mode === "compound" &&
+              (planned.remaining.length > 0 ||
+                Object.keys(planned.selected).length > 0)}
+            {@const target = p.settings.budget + planned.extra}
+            <div class="today">
+              <h1>Hôm nay</h1>
+              <div class="progress-line">
+                {#if p.queue.length}
+                  <span>Còn {p.queue.length} bài trong buổi học</span>
+                {:else if noPair}
+                  <span>Chưa có từ ghép phù hợp</span>
+                {:else if !readyToStudy}
+                  <span><Check size={18} /> Đã hoàn thành</span>
+                {:else if planned.counts.reviews}
+                  <span>{planned.counts.reviews} chữ cần ôn</span>
+                {:else}
+                  <span>Còn {planned.counts.new} chữ mới</span>
+                {/if}
+                {#if target}<small>
+                    {planned.today}/{target} chữ mới hôm nay
+                  </small>{/if}
               </div>
-              <p class="info">
-                {p.settings.mode === "mixed"
-                  ? "Ưu tiên từ ghép khi có đủ chữ phù hợp, sau đó luyện từng chữ."
-                  : p.settings.mode === "compound"
-                    ? "Mỗi từ ghép có tối đa một chữ mới. Các chữ còn lại phải đến hạn ôn."
-                    : "Viết và tự chấm từng chữ một."}
-              </p>
-            {/if}
-            {#if p.queue.length || planned.exercises.length}
-              <button class="primary" onclick={start}>
-                {p.queue.length ? "Tiếp tục" : "Bắt đầu luyện viết"}
-                <ArrowRight size={19} />
-              </button>
-            {:else}
-              {#if p.settings.mode === "compound"}
-                <p>Chưa có từ ghép phù hợp.</p>
+              {#if target}
+                <progress
+                  aria-label="Tiến độ chữ mới"
+                  value={planned.today}
+                  max={target}
+                ></progress>
+              {/if}
+              {#if readyToStudy}
+                <button class="primary" onclick={start}>
+                  {p.queue.length ? "Tiếp tục" : "Bắt đầu luyện viết"}
+                  <ArrowRight size={19} />
+                </button>
+              {:else if noPair}
                 <button class="primary" onclick={() => changeMode("mixed")}>
                   Chuyển sang kết hợp
                 </button>
-              {:else}
-                <p>Bạn đã hoàn thành mục tiêu hôm nay.</p>
               {/if}
-            {/if}
-            {#if planned.upcoming}
-              <div class="next">
-                <Clock3 size={17} />Lượt ôn tiếp theo · còn {timeLeft(
-                  planned.upcoming,
-                  now,
-                )}
+              {#if planned.upcoming}
+                <div class="next">
+                  <Clock3 size={17} />Lượt ôn tiếp theo · còn {timeLeft(
+                    planned.upcoming,
+                    now,
+                  )}
+                </div>
+              {/if}
+              <div class="actions">
+                <button
+                  class:primary={!readyToStudy && !noPair}
+                  class:settings={readyToStudy || noPair}
+                  onclick={() => {
+                    extra = 5;
+                    dialog?.showModal();
+                  }}
+                >
+                  <Plus size={17} />Học thêm hôm nay
+                </button>
+                <button
+                  class="settings"
+                  onclick={() => {
+                    draft = { ...p!.settings };
+                    go("goal");
+                  }}
+                >
+                  <SlidersHorizontal size={17} />Tùy chọn
+                </button>
               </div>
-            {/if}
-            <div class="actions">
-              <button
-                class="settings"
-                onclick={() => {
-                  extra = 5;
-                  dialog?.showModal();
-                }}
-              >
-                <Plus size={17} />Học thêm hôm nay
-              </button>
-              <button
-                class="settings"
-                onclick={() => {
-                  draft = { ...p!.settings };
-                  go("goal");
-                }}
-              >
-                <SlidersHorizontal size={17} />Tùy chọn
-              </button>
             </div>
             <dialog bind:this={dialog} aria-labelledby="extra-title">
               <form
@@ -463,10 +487,16 @@
       <progress value={results.length} max={results.length + p.queue.length}
       ></progress>
       <span>{results.length + 1} / {results.length + p.queue.length}</span>
+      <button aria-label="Hiện tên công cụ" onclick={explainTools}>
+        <Info size={21} />
+      </button>
     </header>
     {#key p.events.length}
       <Practice
         attempt={active}
+        {showLabels}
+        bind:smoothing
+        bind:padSize
         current={p.partial?.length ?? 0}
         practicing={!!p.practicing}
         practice={() => persist({ ...p!, practicing: true })}

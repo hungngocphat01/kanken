@@ -14,7 +14,7 @@ A learner who reads advanced material may still struggle to write first-grade ka
 | Rate | Tap ○ (**Nhớ**) to advance. Tap × (**Không nhớ**) to practice with the reference visible, then **Tiếp tục**. The back arrow restores the previous comparison and handwriting. |
 | Continue | Save the attempt and its character ratings and move to the next card. Leaving before rating keeps the schedule intact. |
 
-Use a generic page title during recall. Keep the answer out of example spellings, accessibility labels and page headings until reveal. Keep the prompt legible while writing. Keep the writing square the same size through recall, reveal and practice. On narrow phones place the smaller reference above the right toolbar or use the tracing overlay.
+Use a generic page title during recall. Keep the answer out of example spellings, accessibility labels and page headings until reveal. Keep the prompt legible while writing. Keep the writing square the same size through recall, reveal and practice. Apply the chosen size to both squares. If they cannot fit side by side, wrap the reference below the attempt or use the tracing overlay.
 
 ## Learn by word
 

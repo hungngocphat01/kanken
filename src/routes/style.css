@@ -554,3 +554,57 @@ select {
   padding: 0 13px;
   border-radius: 10px;
 }
+
+.today h1 {
+  margin-bottom: 26px;
+}
+.progress-line,
+.progress-line span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.progress-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 550;
+}
+.progress-line small {
+  color: var(--muted);
+  font-weight: 450;
+  font-size: 13px;
+}
+.today progress {
+  width: 100%;
+  display: block;
+  margin: 12px 0 0;
+  height: 6px;
+}
+.today > .primary {
+  margin-top: 28px;
+}
+.today .actions {
+  justify-content: space-between;
+}
+.today .actions .primary + .settings {
+  margin: auto;
+}
+.today .actions:has(.primary) {
+  margin-top: 26px;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  .home {
+    padding-top: 68px;
+  }
+  .today h1 {
+    margin-bottom: 20px;
+  }
+  .progress-line {
+    font-size: 14px;
+  }
+  .today .actions {
+    gap: 8px;
+  }
+}
