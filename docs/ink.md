@@ -4,6 +4,17 @@
 
 The learner needs to see whether a dot, hook or crossing landed correctly. Tune smoothing against small deliberate marks as well as long sweeps. Use a square with faint center guides and a Japanese reference glyph aligned to the same grid.
 
+## Handwriting reference
+
+Japanese elementary materials use [教科書体](https://www.mitsumura-tosho.co.jp/qa-contact/qa/about-kanji-instruction) as a model for handwriting. Kanken uses [Yomogi](https://github.com/satsuyako/YomogiFont), a handwritten alternative. It is not a publisher’s certified model. Compare and trace use the same locally served outlines. The [SIL OFL license](../static/fonts/Yomogi-OFL.txt) accompanies the subset.
+
+The web font was subset from [Yomogi Regular 3.206](https://github.com/google/fonts/tree/main/ofl/yomogi) using FontTools with Brotli. To regenerate after a catalog change, run these commands from the project root with the upstream TTF in the current directory.
+
+```sh
+node -e 'const text=require("fs").readFileSync("static/catalog.json","utf8");process.stdout.write([...new Set(text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々（）　]/gu))].join(""))' > /tmp/kanken-glyphs.txt
+pyftsubset Yomogi-Regular.ttf --text-file=/tmp/kanken-glyphs.txt --flavor=woff2 --output-file=static/fonts/yomogi.woff2
+```
+
 ## Input and drawing
 
 - Use [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events). Apply touch-action: none to the writing surface alone. Capture the active pointer on contact. A pen takes priority over a resting finger. If the initial down is missing, start from the first available pen move with the tip down. Accept stylus touch events on the pad and suppress duplicate pointer samples until lift. Keep controls tappable.

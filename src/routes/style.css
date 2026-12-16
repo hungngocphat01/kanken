@@ -57,9 +57,16 @@ button:active:not(:disabled) {
   outline: 3px solid #32839b;
   outline-offset: 3px;
 }
+@font-face {
+  font-family: "Yomogi";
+  src: url("/fonts/yomogi.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
 [lang="ja"] {
-  font-family:
-    "Hiragino Mincho ProN", "YuMincho", "Yu Mincho", "Noto Serif CJK JP", serif;
+  font-family: "Yomogi", "Hiragino Sans", "Yu Gothic", sans-serif;
+  font-synthesis: none;
 }
 .shell {
   display: grid;
