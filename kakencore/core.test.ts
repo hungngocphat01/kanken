@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { eligible, targets, type Word } from "./index.ts";
 import { load, weights, type Ranked, type Compound } from "./rank.ts";
-import { catalog, grade, learner, retrieve, weakness } from "./retrieve.ts";
+import { catalog, grade, learner, retrieve, weakness } from "../src/lib/retrieve.ts";
 
 const r = load<Ranked>("ranking-0.75-01");
 const known = new Set(r.map((c) => c.id));

@@ -1,5 +1,5 @@
 import { load, type Ranked, type Compound } from "./rank.ts";
-import { catalog, grade, learner, retrieve, type Mode } from "./retrieve.ts";
+import { catalog, grade, learner, retrieve, type Mode } from "../src/lib/retrieve.ts";
 import { save } from "./index.ts";
 
 const ranked = load<Ranked>("ranking-0.75-01");

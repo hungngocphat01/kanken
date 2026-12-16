@@ -1,5 +1,13 @@
 import { createEmptyCard, fsrs, Rating, type Card } from "ts-fsrs";
-import type { Compound, Ranked } from "./rank.ts";
+type Ranked = { id: string; grade: number; band: number }[];
+export type Compound = {
+  word: string;
+  chars: string[];
+  reading: string;
+  meaning: string;
+  frequency: number;
+  geometric: number;
+};
 
 export type Mode = "individual" | "compound" | "mixed";
 type Review = {

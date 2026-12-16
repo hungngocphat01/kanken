@@ -2,15 +2,15 @@
 
 [Checkpoint 1 · data and rankings](rankings.md) · [Checkpoint 2 · sessions](sessions.md) · [Product scope](../docs/prototype.md)
 
-Run from the workspace root with Node 24.22.3, npm and unzip. The temporary folder has no package manifest, lockfile or TypeScript configuration. The local dependency install is disposable. Source code and useful tests will move into the parent project.
+Run from the workspace root with Node 24.22.3, npm and unzip. The temporary folder has no package manifest, lockfile or TypeScript configuration. Use the root npm dependencies. Retrieval and grading now live in src/lib.
 
 ```sh
-npm install --prefix kakencore --no-save --no-package-lock --ignore-scripts ts-fsrs@6.0.1 typescript@5.9.3 @types/node@24 prettier@3.6.2
+npm ci
 node kakencore/index.ts
 node kakencore/rank.ts
 node kakencore/simulate.ts
 node --test kakencore/core.test.ts
-kakencore/node_modules/.bin/tsc --noEmit --strict --target esnext --module esnext --moduleResolution bundler --skipLibCheck --allowImportingTsExtensions --typeRoots kakencore/node_modules/@types kakencore/*.ts
+node_modules/.bin/tsc --noEmit --strict --target esnext --module esnext --moduleResolution bundler --skipLibCheck --allowImportingTsExtensions --typeRoots node_modules/@types kakencore/*.ts
 ```
 
 The last command checks the prototype using ES modules and skips dependency declarations because ts-fsrs references Temporal types. Each run writes local JSON under data/. Rebuild in order when dictionaries change. The source ZIPs live in ../dicts relative to this folder.

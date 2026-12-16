@@ -1,0 +1,33 @@
+{
+  "name": "kanken",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit --strict --target esnext --module esnext --moduleResolution bundler --skipLibCheck --allowImportingTsExtensions kakencore/*.ts scripts/*.ts tests/*.ts",
+    "test": "node --test kakencore/core.test.ts tests/*.test.ts",
+    "catalog": "node kakencore/index.ts && node kakencore/rank.ts && node scripts/catalog.ts",
+    "test:browser": "node tests/flow.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@lucide/svelte": "^1.93.0",
+    "perfect-freehand": "^1.2.3",
+    "ts-fsrs": "^6.0.1"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-auto": "^6.1.1",
+    "@sveltejs/kit": "^2.70.4",
+    "@sveltejs/vite-plugin-svelte": "^6.2.4",
+    "@types/node": "^24.19.5",
+    "playwright": "^1.60.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  }
+}

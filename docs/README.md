@@ -2,7 +2,7 @@
 
 Kanken helps Vietnamese learners who can read Japanese recall how to write kanji. The first two users each practice on an iPad with Apple Pencil and an iPhone with a finger. Each has an independent schedule.
 
-**Start with the [development roadmap and handoff](handoff.md).** Build the TypeScript core and temporary dataset first. Refine bands and suggestions on real data, then verify the production schema and safe synchronization before starting frontend and backend work.
+**Start with the [development roadmap and handoff](handoff.md).** The [frontend prototype](app.md) now takes priority. Production storage and synchronization follow.
 
 | Question | Read |
 | --- | --- |
