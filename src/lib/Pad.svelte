@@ -3,12 +3,14 @@
   import { getStroke } from "perfect-freehand";
   import type { Stroke } from "./attempt.svelte";
   let {
+    guide,
     strokes,
     locked,
     fingerEnabled,
     changed,
     label,
   }: {
+    guide?: string;
     strokes: Stroke[];
     locked: boolean;
     fingerEnabled: boolean;
@@ -224,6 +226,7 @@
   onpointercancel={abort}
   onlostpointercapture={abort}
 >
+  {#if guide}<span class="guide" lang="ja">{guide}</span>{/if}
   <canvas bind:this={base}></canvas><canvas bind:this={live}></canvas>
 </div>
 
@@ -234,6 +237,16 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     cursor: crosshair;
+  }
+  .guide {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: calc(var(--pad) * 0.8);
+    line-height: 1;
+    opacity: 0.2;
+    pointer-events: none;
   }
   .locked {
     touch-action: auto;

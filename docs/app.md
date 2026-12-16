@@ -14,17 +14,27 @@ Choose one of two local profiles in the upper right. Anyone using the same brows
 
 Return to **Hôm nay** to resume, change the goal, or choose between individual, compound and mixed practice for the next session. Compound mode explains missing partners and offers the switch back to mixed. Changing settings leaves the current queue intact.
 
+## Session controls milestone
+
+**Tùy chọn** sets the daily allowance per profile from 0 to 1,026 new kanji. Zero allows reviews only. **Học thêm hôm nay** adds N more slots for this local day. Repeated increases accumulate and expire at midnight. An active queue stays intact. The next session uses the new allowance. **Lượt ôn tiếp theo** shows hours and minutes remaining until the earliest future review.
+
+The vertical toolbar on the right contains the previous character, stroke undo, clear, skip and permanent mastery controls. For a compound, reveal first to act on a specific character.
+
+- **Để buổi sau** moves past this character without a grade. A due card stays due. A new character gets priority for the next available new slot, subject to mode eligibility.
+- **Đã thuộc vĩnh viễn** requires confirmation. This profile stops receiving the character as a target, including inside compounds. The back arrow can undo the action in the current session.
+- Neither action consumes a new slot or produces a memory rating. Other characters in the same word retain their independent results.
+
 ## Writing and grading milestone
 
 **Xem đáp án** accepts a blank pad. Use **Hoàn tác** to undo strokes in drawing order across pads. **Dùng ngón tay** enables finger drawing alongside the pen. It starts off, including on iPhone, and stays local to this browser. The pad stores normalized points in memory, draws live ink separately and redraws completed strokes on resize.
 
-On reveal compare each square with the Japanese glyph next to it. Alternate Hán Việt readings appear together. For multiple readings the prompt uses up to three KANJIDIC glosses because the first Vietnamese sense may belong to a different reading. For example, the first meaning supplied for 弁 describes a hat. The example word translation comes from JMdict. 畑 lacks Hán Việt, so its cue uses a dash.
+On reveal choose **Cạnh nhau** for a separate reference or **Viết đè** to trace a faint Japanese glyph beneath the ink. This choice is local to the browser and persists across sessions and profiles. Alternate Hán Việt readings appear together. For multiple readings the prompt uses up to three KANJIDIC glosses because the first Vietnamese sense may belong to a different reading. For example, the first meaning supplied for 弁 describes a hat. The example word translation comes from JMdict. 畑 lacks Hán Việt, so its cue uses a dash.
 
-Tap ○ for **Nhớ** or × for **Không nhớ** to advance immediately. The last character saves the entire exercise. Use the top-left arrow during practice or on the summary to step back one character. It reopens the comparison with the original ink and removes the completed result before regrading. The next pad also keeps its ink. This works within the active session until a reload or profile change. The summary lets you expand missed characters without grading again.
+Tap ○ for **Nhớ** to advance immediately. Tap × for **Không nhớ** to keep writing at the original pad size, then **Tiếp tục**. Practice strokes do not create additional grades. The last character saves the entire exercise. Use the right toolbar arrow during practice or the arrow on the summary to step back one character. It reopens the comparison with the original ink and removes the completed result before regrading. The next pad also keeps its ink. This works within the active session until a reload or profile change. The summary lets you expand missed characters without grading again.
 
 ### What survives closing the page?
 
-Each browser profile stores a queue, settings and completed attempts under its own localStorage key. An attempt and the reduced queue are written together. Reloading restores the queue via **Hôm nay**. Ink and unsubmitted selections disappear. Replay derives FSRS cards, word history and band evidence. The remaining daily allowance counts first ratings since local midnight. Reviews are scheduled separately. A stale snapshot check catches sequential edits from another tab. Use one tab per learner because concurrent writes are not transactional.
+Each browser profile stores a queue, settings and completed attempts under its own localStorage key. An attempt and the reduced queue are written together. Reloading restores the queue via **Hôm nay**. Partial word selections and pending practice survive reload. Ink disappears. Replay derives FSRS cards, word history and band evidence. The remaining daily allowance counts first ratings since local midnight. Reviews are scheduled separately. A stale snapshot check catches sequential edits from another tab. Use one tab per learner because concurrent writes are not transactional.
 
 Progress is disposable. Clearing browser storage removes it. There is no server backup, offline reload guarantee, login, dictionary browser or cross-device sync. Avoid changing the catalog during a session. The next production milestone must address these limits and measure replay time for larger histories. The current retrieval experiment treats reviews in a later session as delayed even on the same day. Validate this before tuning band adaptation.
 

@@ -10,7 +10,6 @@ export class Attempt {
   ink: Stroke[][];
   order = $state<number[]>([]);
   revealed = $state(false);
-  answers = $state<boolean[]>([]);
   constructor(task: Task) {
     this.ink = task.ids.map(() => []);
   }

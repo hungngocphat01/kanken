@@ -58,7 +58,10 @@ try {
   await page.mouse.move(box.x + 120, box.y + 120, { steps: 12 });
   await page.mouse.up();
   await click("Xem đáp án");
-  await page.getByText(first, { exact: true }).waitFor();
+  await page
+    .getByText(first, { exact: true })
+    .filter({ visible: true })
+    .waitFor();
   await page.waitForTimeout(100);
   assert.ok(await ink());
   assert.equal(await button("Nhớ").innerText(), "");
@@ -66,11 +69,25 @@ try {
   await button("Xem đáp án").waitFor();
   await page.getByRole("img", { name: "Ô viết 1" }).tap();
   await click("Quay lại chữ trước");
-  await page.getByText(first, { exact: true }).waitFor();
+  await page
+    .getByText(first, { exact: true })
+    .filter({ visible: true })
+    .waitFor();
   await page.waitForTimeout(100);
   assert.ok(await ink());
   assert.equal((await profile()).events.length, 0);
   await click("Không nhớ");
+  await click("Xóa hết");
+  assert.equal((await pad.boundingBox()).width, box.width);
+  assert.ok(!(await ink()));
+  await click("Viết đè");
+  assert.equal((await pad.boundingBox()).width, box.width);
+  await page.getByRole("img", { name: "Ô viết 1" }).tap();
+  assert.ok(await ink());
+  await click("Cạnh nhau");
+  assert.ok(await ink());
+  await click("Viết đè");
+  await click("Tiếp tục");
   await button("Xem đáp án").waitFor();
   await page.waitForTimeout(100);
   assert.ok(await ink());
@@ -86,10 +103,30 @@ try {
   );
   for (let i = 0; i < 4; i++) {
     await click("Xem đáp án");
+    assert.equal(await button("Viết đè").getAttribute("aria-pressed"), "true");
     await click("Nhớ");
   }
   await page.getByText("Bạn nhớ 4/5 chữ").waitFor();
   await click("Về hôm nay");
+  await page.getByText(/Lượt ôn tiếp theo/).waitFor();
+  await click("Tùy chọn");
+  await page.getByLabel("Số chữ mới mỗi ngày").fill("7");
+  await click("Lưu thay đổi");
+  await click("Học thêm hôm nay");
+  await page.getByLabel("Số chữ mới muốn thêm").fill("2");
+  await click("Thêm chữ");
+  await page.getByText(/5\/9 chữ mới hôm nay/).waitFor();
+  await click("Bắt đầu luyện viết");
+  await click("Để buổi sau");
+  await click("Đã thuộc vĩnh viễn");
+  await click("Đã thuộc");
+  assert.deepEqual(
+    (await profile()).events.slice(-2).map((e) => e.answers[0]),
+    ["bury", "mastered"],
+  );
+  await click("Quay lại chữ trước");
+  await click("Quay lại chữ trước");
+  await click("Tạm dừng");
   await click("Hồ sơ 1");
   await click("Hồ sơ 2");
   await page.getByText("Bắt đầu từ lớp nào?").waitFor();
@@ -131,6 +168,7 @@ try {
   await click("Quay lại chữ trước");
   await page.getByText("校", { exact: true }).waitFor();
   await click("Không nhớ");
+  await click("Tiếp tục");
   await page.getByText("Bạn nhớ 1/2 chữ").waitFor();
   assert.deepEqual(
     await page.evaluate(

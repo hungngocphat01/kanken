@@ -9,6 +9,7 @@
   import UserRound from "@lucide/svelte/icons/user-round";
   import X from "@lucide/svelte/icons/x";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Plus from "@lucide/svelte/icons/plus";
   import Clock3 from "@lucide/svelte/icons/clock-3";
   import "@fontsource-variable/inter/index.css";
   import "./style.css";
@@ -16,6 +17,9 @@
   import Practice from "$lib/Practice.svelte";
   import {
     makeIndex,
+    addExtra,
+    timeLeft,
+    type Answer,
     begin,
     plan,
     profileKey,
@@ -46,9 +50,12 @@
     budget: 10,
     mode: "mixed",
   };
+  let dialog = $state<HTMLDialogElement>();
+  let extra = $state(5);
   let ready = $state(false);
   let profile = $state(1),
     menu = $state(false),
+    overlay = $state(false),
     fingerEnabled = $state(false);
   let page = $state<Page>("grade"),
     draft = $state({ ...defaults });
@@ -65,19 +72,25 @@
   let attempts = $state.raw<Attempt[]>([]);
   let active = $derived(attempts[results.length]);
   let canBack = $derived(
-    !!active?.answers.length || !!attempts[results.length - 1],
+    p?.practicing || !!p?.partial?.length || !!attempts[results.length - 1],
   );
 
   function enterSession() {
     if (!active) {
       const drafts = new Array<Attempt>(results.length);
       attempts = drafts.concat(p!.queue.map((task) => new Attempt(task)));
+      if (p!.practicing || p!.partial?.length)
+        attempts[results.length].revealed = true;
     }
     go("practice");
   }
   function previous() {
-    if (active?.answers.length) {
-      active.answers.pop();
+    if (p?.practicing) {
+      persist({ ...p, practicing: false });
+      return;
+    }
+    if (p?.partial?.length) {
+      persist({ ...p, partial: p.partial.slice(0, -1) });
       return;
     }
     if (!canBack || !p) return;
@@ -86,7 +99,12 @@
   let outcomes = $derived(
     results.flatMap((e) => e.ids.map((id, i) => ({ id, ok: e.answers[i] }))),
   );
-  let missed = $derived(outcomes.filter((x) => !x.ok));
+  let missed = $derived(outcomes.filter((x) => x.ok === false));
+  let graded = $derived(
+    outcomes.filter((x) => typeof x.ok === "boolean").length,
+  );
+  let buried = $derived(outcomes.filter((x) => x.ok === "bury").length);
+  let mastered = $derived(outcomes.filter((x) => x.ok === "mastered").length);
   let setup = $derived(page === "grade" || page === "goal" || page === "home");
   function go(to: Page) {
     page = to;
@@ -112,6 +130,7 @@
   onMount(() => {
     ready = true;
     select(Number(localStorage.getItem("kanken.profile")) === 2 ? 2 : 1);
+    overlay = localStorage.getItem("kanken.overlay") === "true";
     fingerEnabled = localStorage.getItem("kanken.finger") === "true";
     fetch("/catalog.json")
       .then((r) => r.json())
@@ -147,7 +166,20 @@
         enterSession();
     }
   }
-  function save(answers: boolean[]) {
+  function increase() {
+    if (!p) return;
+    const date = new Date();
+    if (persist(addExtra(p, extra, date))) {
+      now = date;
+      dialog?.close();
+    }
+  }
+  function save(answer: Answer) {
+    const answers = [...(p!.partial ?? []), answer];
+    if (answers.length < p!.queue[0].ids.length) {
+      persist({ ...p!, partial: answers, practicing: false });
+      return;
+    }
     const next = submit(p!, answers, new Date());
     if (persist(next)) go(next.queue.length ? "practice" : "done");
   }
@@ -193,7 +225,7 @@
         {#if page === "goal" || (page === "grade" && p)}
           <button
             onclick={() => {
-              if (page === "goal") go("grade");
+              if (!p) go("grade");
               else go("home");
             }}
           >
@@ -247,41 +279,71 @@
             </button>
             <p class="note">Bạn có thể thay đổi lựa chọn này bất cứ lúc nào.</p>
           {:else if page === "goal"}
-            <div class="step"><i></i><i></i>Bước 2 / 2</div>
-            <h1>Nhịp học của bạn</h1>
-            <p>
-              Lớp {draft.grade} là mốc tham khảo. Bài tập có thể gồm chữ ở lớp khác
-              và sẽ thích ứng với những chữ bạn hay quên.
-            </p>
-            <h2>Số chữ mới mỗi ngày</h2>
-            <div class="choices">
-              {#each [5, 10, 15, 20] as n}<button
-                  aria-pressed={draft.budget === n}
-                  onclick={() => (draft.budget = n)}
-                >
-                  {n}
-                </button>{/each}
-            </div>
-            {#if draft.grade > 1 && !p}
-              <label>
-                <input type="checkbox" bind:checked={draft.revisit} />Ôn cả chữ
-                lớp dưới trong buổi đầu
-              </label>
-            {/if}
-            <div class="guide">
-              <b>Cách luyện viết</b>
-              <p>
-                Đọc gợi ý, viết từ trí nhớ rồi so với đáp án. Bạn tự đánh giá
-                từng chữ là “Nhớ” (○) hoặc “Không nhớ” (×).
+            {#if p}
+              <h1>Tùy chọn</h1>
+              <label for="grade">Lớp bắt đầu</label>
+              <select id="grade" bind:value={draft.grade}>
+                {#each samples as sample, i}<option value={i + 1}>
+                    Lớp {i + 1} · {sample}
+                  </option>{/each}
+              </select>
+              <label for="budget">Số chữ mới mỗi ngày</label>
+              <input
+                id="budget"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="1026"
+                bind:value={draft.budget}
+              />
+              <p class="info">
+                Đặt 0 để chỉ ôn tập. Thay đổi áp dụng từ buổi tiếp theo.
               </p>
-            </div>
-            <button class="primary" disabled={!index} onclick={configure}>
+            {:else}
+              <div class="step"><i></i><i></i>Bước 2 / 2</div>
+              <h1>Nhịp học của bạn</h1>
+              <p>
+                Lớp {draft.grade} là mốc tham khảo. Bài tập có thể gồm chữ ở lớp khác
+                và sẽ thích ứng với những chữ bạn hay quên.
+              </p>
+              <h2>Số chữ mới mỗi ngày</h2>
+              <div class="choices">
+                {#each [5, 10, 15, 20] as n}<button
+                    aria-pressed={draft.budget === n}
+                    onclick={() => (draft.budget = n)}
+                  >
+                    {n}
+                  </button>{/each}
+              </div>
+              {#if draft.grade > 1 && !p}
+                <label>
+                  <input type="checkbox" bind:checked={draft.revisit} />Ôn cả
+                  chữ lớp dưới trong buổi đầu
+                </label>
+              {/if}
+              <div class="guide">
+                <b>Cách luyện viết</b>
+                <p>
+                  Đọc gợi ý, viết từ trí nhớ rồi so với đáp án. Bạn tự đánh giá
+                  từng chữ là “Nhớ” (○) hoặc “Không nhớ” (×).
+                </p>
+              </div>
+            {/if}
+            <button
+              class="primary"
+              disabled={!index ||
+                !Number.isInteger(draft.budget) ||
+                draft.budget < 0 ||
+                draft.budget > 1026}
+              onclick={configure}
+            >
               {!index ? "Đang tải…" : p ? "Lưu thay đổi" : "Bắt đầu luyện viết"}
               <ArrowRight size={19} />
             </button>
           {:else if p && planned}
             <div class="step">
-              Lớp {p.settings.grade} · {p.settings.budget} chữ mới mỗi ngày
+              Lớp {p.settings.grade} · {planned.today}/{p.settings.budget +
+                planned.extra} chữ mới hôm nay
             </div>
             <h1>{p.queue.length ? "Tiếp tục buổi học" : "Hôm nay"}</h1>
             {#if p.queue.length}
@@ -324,27 +386,67 @@
               {:else}
                 <p>Bạn đã hoàn thành mục tiêu hôm nay.</p>
               {/if}
-              {#if planned.upcoming}<div class="next">
-                  <Clock3 size={17} />Lượt ôn tiếp theo · {planned.upcoming.toLocaleString(
-                    "vi-VN",
-                    {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      day: "numeric",
-                      month: "numeric",
-                    },
-                  )}
-                </div>{/if}
             {/if}
-            <button
-              class="settings"
-              onclick={() => {
-                draft = { ...p!.settings };
-                go("grade");
-              }}
-            >
-              <SlidersHorizontal size={17} />Điều chỉnh mục tiêu
-            </button>
+            {#if planned.upcoming}
+              <div class="next">
+                <Clock3 size={17} />Lượt ôn tiếp theo · còn {timeLeft(
+                  planned.upcoming,
+                  now,
+                )}
+              </div>
+            {/if}
+            <div class="actions">
+              <button
+                class="settings"
+                onclick={() => {
+                  extra = 5;
+                  dialog?.showModal();
+                }}
+              >
+                <Plus size={17} />Học thêm hôm nay
+              </button>
+              <button
+                class="settings"
+                onclick={() => {
+                  draft = { ...p!.settings };
+                  go("goal");
+                }}
+              >
+                <SlidersHorizontal size={17} />Tùy chọn
+              </button>
+            </div>
+            <dialog bind:this={dialog} aria-labelledby="extra-title">
+              <form
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  increase();
+                }}
+              >
+                <h2 id="extra-title">Học thêm hôm nay</h2>
+                <p>
+                  Chỉ tăng hạn mức hôm nay. Ngày mai bạn sẽ học tối đa {p
+                    .settings.budget} chữ mới.
+                </p>
+                {#if p.queue.length}<p>
+                    Hoàn thành buổi hiện tại để bắt đầu học thêm.
+                  </p>{/if}
+                <label for="extra">Số chữ mới muốn thêm</label>
+                <input
+                  id="extra"
+                  type="number"
+                  required
+                  min="1"
+                  max="1026"
+                  inputmode="numeric"
+                  bind:value={extra}
+                />
+                <div class="actions">
+                  <button type="button" onclick={() => dialog?.close()}>
+                    Hủy
+                  </button><button class="primary">Thêm chữ</button>
+                </div>
+              </form>
+            </dialog>
           {:else}
             <p>Đang tải bài học…</p>
           {/if}
@@ -355,7 +457,6 @@
 {:else if page === "practice" && p && index}
   <div class="workspace">
     <header>
-      {@render backButton()}
       <button aria-label="Tạm dừng" onclick={() => go("home")}>
         <X size={22} />
       </button>
@@ -366,9 +467,19 @@
     {#key p.events.length}
       <Practice
         attempt={active}
+        current={p.partial?.length ?? 0}
+        practicing={!!p.practicing}
+        practice={() => persist({ ...p!, practicing: true })}
+        {canBack}
+        {previous}
         task={p.queue[0]}
         {index}
         {save}
+        {overlay}
+        setOverlay={(enabled) => {
+          overlay = enabled;
+          localStorage.setItem("kanken.overlay", String(enabled));
+        }}
         {fingerEnabled}
         {toggle}
       />
@@ -380,7 +491,13 @@
     <div class="step">
       <Check size={19} />Đã hoàn thành {results.length} bài
     </div>
-    <h1>Bạn nhớ {outcomes.length - missed.length}/{outcomes.length} chữ</h1>
+    <h1>
+      {graded
+        ? "Bạn nhớ " + (graded - missed.length) + "/" + graded + " chữ"
+        : "Kết thúc buổi học"}
+    </h1>
+    {#if buried}<p>Để buổi sau · {buried} chữ</p>{/if}
+    {#if mastered}<p>Đã thuộc vĩnh viễn · {mastered} chữ</p>{/if}
     {#if missed.length}
       <h2><RotateCcw size={17} />Chữ cần ôn lại</h2>
       {#each missed as row}
@@ -394,7 +511,9 @@
           <p lang="ja">{c.example} · {c.reading}<br />{c.on}　{c.kun}</p>
         </details>
       {/each}
-    {:else}<p>Bạn đã nhớ tất cả các chữ trong buổi học này.</p>{/if}
+    {:else if graded && !buried && !mastered}<p>
+        Bạn đã nhớ tất cả các chữ trong buổi học này.
+      </p>{/if}
     <button class="primary" onclick={() => go("home")}>
       Về hôm nay <ArrowRight size={18} />
     </button>

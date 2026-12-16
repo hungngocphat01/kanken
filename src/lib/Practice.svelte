@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Columns2 from "@lucide/svelte/icons/columns-2";
+  import Layers2 from "@lucide/svelte/icons/layers-2";
+  import SkipForward from "@lucide/svelte/icons/skip-forward";
+  import BadgeCheck from "@lucide/svelte/icons/badge-check";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Eraser from "@lucide/svelte/icons/eraser";
   import Eye from "@lucide/svelte/icons/eye";
@@ -8,126 +13,238 @@
   import X from "@lucide/svelte/icons/x";
 
   import Pad from "./Pad.svelte";
-  import type { Task, Index } from "./study";
+  import type { Task, Index, Answer } from "./study";
   let {
+    overlay,
+    setOverlay,
+    practicing,
+    practice,
     task,
+    current,
+    previous,
+    canBack,
     attempt,
     index,
     save,
     fingerEnabled,
     toggle,
   }: {
+    overlay: boolean;
+    setOverlay: (enabled: boolean) => void;
+    practicing: boolean;
+    practice: () => void;
     task: Task;
+    current: number;
+    previous: () => void;
+    canBack: boolean;
     attempt: Attempt;
     index: Index;
-    save: (answers: boolean[]) => void;
+    save: (answer: Answer) => void;
     fingerEnabled: boolean;
     toggle: () => void;
   } = $props();
   let chars = $derived(task.ids.map((id) => index.chars.get(id)!));
   let word = $derived(index.words.get(task.word));
   let reveal = $derived(attempt.revealed);
-  let current = $derived(attempt.answers.length);
+  let confirmKnown: HTMLDialogElement;
+  let canChoose = $derived(!practicing && (reveal || chars.length === 1));
+  let writable = $derived(!reveal || practicing || overlay);
+  let lastStroke = $derived(
+    reveal ? attempt.order.lastIndexOf(current) : attempt.order.length - 1,
+  );
   let pads: Pad[] = [];
 
   function undo() {
-    const i = attempt.order.pop();
+    const [i] = attempt.order.splice(lastStroke, 1);
     if (i !== undefined) pads[i].undo();
   }
   function clear() {
+    if (reveal) {
+      pads[current].clear();
+      attempt.order = attempt.order.filter((i) => i !== current);
+      return;
+    }
     pads.forEach((p) => p.clear());
     attempt.order = [];
   }
-  function rate(yes: boolean) {
-    const answers = [...attempt.answers, yes];
-    if (answers.length === chars.length) save(answers);
-    else attempt.answers.push(yes);
-  }
 </script>
 
-<section class="practice" class:multi={chars.length > 1} class:reveal>
+<section
+  class="practice"
+  class:multi={chars.length > 1}
+  class:reveal
+  class:side={reveal && !overlay}
+>
   <div class="prompt">
-    <h1>
-      {chars
-        .map((c) => c.hv?.replaceAll(" ", "/") || "—")
-        .join(" · ")
-        .toUpperCase()}
-    </h1>
-    <p>{word?.meaning ?? chars[0].meaning}</p>
-    <strong lang="ja">{word?.reading ?? chars[0].reading}</strong>
+    <div>
+      <h1>
+        {chars
+          .map((c) => c.hv?.replaceAll(" ", "/") || "—")
+          .join(" · ")
+          .toUpperCase()}
+      </h1>
+      <p>{word?.meaning ?? chars[0].meaning}</p>
+      <strong lang="ja">{word?.reading ?? chars[0].reading}</strong>
+    </div>
   </div>
-  {#if reveal}<div class="caption">
-      <span>Bài viết của bạn</span><span>Đáp án</span>
-    </div>{/if}
-  <div class="targets">
-    {#each chars as char, i}
-      <div class="target" hidden={reveal && i !== current}>
-        <Pad
-          bind:this={pads[i]}
-          strokes={attempt.ink[i]}
-          locked={reveal}
-          {fingerEnabled}
-          changed={() => attempt.order.push(i)}
-          label={"Ô viết " + (i + 1)}
-        />
-        {#if reveal && current === i}
-          <div class="square answer" lang="ja">{char.id}</div>
-          <div class="details">
-            {#if !word}<b lang="ja">{char.example}</b> · {char.translation}{:else}<b>
-                {char.hv}
-              </b>
-              · {char.meaning}{/if}
-            <div lang="ja">
-              {[char.on, char.kun].filter(Boolean).join("　")}
+  {#if reveal}
+    <div class="modes" role="group" aria-label="Kiểu đáp án">
+      <button aria-pressed={!overlay} onclick={() => setOverlay(false)}>
+        <Columns2 size={17} />Cạnh nhau
+      </button>
+      <button aria-pressed={overlay} onclick={() => setOverlay(true)}>
+        <Layers2 size={17} />Viết đè
+      </button>
+    </div>
+  {/if}
+  <div class="board">
+    <div class="targets">
+      {#each chars as char, i}
+        <div class="target" hidden={reveal && i !== current}>
+          <Pad
+            bind:this={pads[i]}
+            strokes={attempt.ink[i]}
+            guide={reveal && overlay && current === i ? char.id : undefined}
+            locked={!writable || (reveal && current !== i)}
+            {fingerEnabled}
+            changed={() => attempt.order.push(i)}
+            label={"Ô viết " + (i + 1)}
+          />
+          {#if reveal && current === i}
+            {#if !overlay}<div class="square answer" lang="ja">
+                {char.id}
+              </div>{/if}
+            <div class="details">
+              {#if !word}<b lang="ja">{char.example}</b> · {char.translation}{:else}<b>
+                  {char.hv}
+                </b>
+                · {char.meaning}{/if}
+              <div lang="ja">
+                {[char.on, char.kun].filter(Boolean).join("　")}
+              </div>
             </div>
-          </div>
-          <div class="ratings">
-            {#each [false, true] as yes}
-              <button
-                class:yes
-                aria-label={yes ? "Nhớ" : "Không nhớ"}
-                onclick={() => rate(yes)}
-              >
-                {#if yes}<Circle size={30} />{:else}<X size={36} />{/if}
+            {#if practicing}
+              <button class="primary continue" onclick={() => save(false)}>
+                Tiếp tục
               </button>
-            {/each}
-          </div>
+            {:else}
+              <div class="ratings">
+                {#each [false, true] as yes}
+                  <button
+                    class:yes
+                    aria-label={yes ? "Nhớ" : "Không nhớ"}
+                    onclick={() => (yes ? save(true) : practice())}
+                  >
+                    {#if yes}<Circle size={30} />{:else}<X size={36} />{/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="side-tools">
+      {#if reveal && !overlay && !word}<div class="compact-answer" lang="ja">
+          {chars[current].id}
+        </div>{/if}
+      <div class="rail" role="group" aria-label="Công cụ luyện viết">
+        <button
+          aria-label="Quay lại chữ trước"
+          title="Quay lại chữ trước"
+          disabled={!canBack}
+          onclick={previous}
+        >
+          <ArrowLeft size={22} />
+        </button>
+        {#if writable}
+          <button
+            aria-label="Hoàn tác"
+            title="Hoàn tác nét cuối"
+            disabled={lastStroke < 0}
+            onclick={undo}
+          >
+            <Undo2 size={21} />
+          </button>
+          <button
+            aria-label="Xóa hết"
+            title="Xóa hết"
+            disabled={lastStroke < 0}
+            onclick={clear}
+          >
+            <Eraser size={21} />
+          </button>
         {/if}
+        <button
+          aria-label="Để buổi sau"
+          title="Để buổi sau"
+          disabled={!canChoose}
+          onclick={() => save("bury")}
+        >
+          <SkipForward size={21} />
+        </button>
+        <button
+          aria-label="Đã thuộc vĩnh viễn"
+          title="Đã thuộc vĩnh viễn"
+          disabled={!canChoose}
+          onclick={() => confirmKnown.showModal()}
+        >
+          <BadgeCheck size={23} />
+        </button>
       </div>
-    {/each}
+    </div>
   </div>
+  <dialog bind:this={confirmKnown} aria-labelledby="known-title">
+    <h2 id="known-title">Đã thuộc vĩnh viễn?</h2>
+    <p>
+      Chữ {reveal ? chars[current].id : "này"} sẽ không xuất hiện lại trong bài luyện,
+      kể cả từ ghép.
+    </p>
+    <div class="actions">
+      <button onclick={() => confirmKnown.close()}>Hủy</button>
+      <button
+        class="primary"
+        onclick={() => {
+          confirmKnown.close();
+          save("mastered");
+        }}
+      >
+        Đã thuộc
+      </button>
+    </div>
+  </dialog>
   {#if reveal}
     {#if word}<strong lang="ja">
         {task.word}（{word.reading}） · {current + 1}/{chars.length}
       </strong>{/if}
-  {:else}
+  {/if}
+  {#if writable}
     <div class="tools">
-      <button onclick={undo} disabled={!attempt.order.length}>
-        <Undo2 size={17} />Hoàn tác
-      </button>
-      <button onclick={clear} disabled={!attempt.order.length}>
-        <Eraser size={17} />Xóa hết
-      </button>
       <button aria-pressed={fingerEnabled} onclick={toggle}>
         <span class="switch" aria-hidden="true"></span>Dùng ngón tay
       </button>
     </div>
-    <p class="hint">
-      {!fingerEnabled
-        ? "Viết bằng bút hoặc bật “Dùng ngón tay”."
-        : word
-          ? "Viết từng chữ Kanji theo thứ tự, bỏ qua hiragana."
-          : "Viết từ trí nhớ. Bạn có thể để trống nếu chưa nhớ."}
-    </p>
-    <button class="primary" onclick={() => (attempt.revealed = true)}>
-      <Eye size={19} />Xem đáp án
-    </button>
+    {#if !reveal}
+      <p class="hint">
+        {!fingerEnabled
+          ? "Viết bằng bút hoặc bật “Dùng ngón tay”."
+          : word
+            ? "Viết từng chữ Kanji theo thứ tự, bỏ qua hiragana."
+            : "Viết từ trí nhớ. Bạn có thể để trống nếu chưa nhớ."}
+      </p>
+      <button class="primary" onclick={() => (attempt.revealed = true)}>
+        <Eye size={19} />Xem đáp án
+      </button>
+    {/if}
   {/if}
 </section>
 
 <style>
   .practice {
-    width: min(100%, 480px);
+    --available: calc(100vw - 100px);
+    --pad: min(var(--available), 48svh, 420px);
+    --reference: min(var(--pad), var(--available) - var(--pad) - 10px);
+    width: 100%;
     margin: auto;
     text-align: center;
     display: grid;
@@ -151,40 +268,122 @@
     font-size: 21px;
     font-weight: 500;
   }
-  .targets {
-    width: min(100%, 48dvh, 420px);
-    display: grid;
-    gap: 14px;
+  .modes {
+    display: flex;
+    border-radius: 13px;
+    background: #eae7df;
+    padding: 3px;
   }
-  .multi:not(.reveal) .targets {
+  .modes button {
+    padding: 0 13px;
+    font-size: 14px;
+    min-height: 42px;
+    border-radius: 11px;
+  }
+  .modes [aria-pressed="true"] {
+    background: white;
+    box-shadow: 0 1px 3px #0001;
+  }
+  .side-tools {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    align-self: center;
+  }
+  .board {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .rail {
+    flex: none;
+    display: grid;
+    background: #fffefa;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    gap: 2px;
+    padding: 3px;
+  }
+  .rail button {
+    width: 44px;
+    border-radius: 10px;
+  }
+  .rail button:active {
+    background: #f3e9df;
+  }
+  .rail button:last-child {
+    color: #206346;
+  }
+  .rail button:disabled {
+    opacity: 0.3;
+  }
+  .prompt {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .compact-answer {
+    display: none;
+  }
+  .targets {
+    display: grid;
+    width: var(--pad);
+    gap: 10px;
   }
   .multi {
-    width: min(100%, 700px);
+    --pad: min(calc((var(--available) - 10px) / 2), 315px);
+    --reference: var(--pad);
   }
-  .reveal .targets,
-  .caption {
-    width: min(100%, 520px);
-  }
-  .reveal .target[hidden] {
-    display: none;
+  .multi:not(.reveal) .targets {
+    width: calc(2 * var(--pad) + 10px);
+    grid-template-columns: 1fr 1fr;
   }
   .target {
     display: grid;
     gap: 10px;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: var(--pad);
+    align-items: center;
   }
-  .reveal .target,
-  .caption,
+  .target[hidden] {
+    display: none;
+  }
+  .side .targets {
+    width: calc(var(--pad) + var(--reference) + 10px);
+  }
+  .side .target {
+    grid-template-columns: var(--pad) var(--reference);
+  }
   .ratings {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
   }
+  .ratings,
   .details,
-  .ratings {
+  .continue {
     grid-column: 1/-1;
+    width: min(100%, 480px);
+    justify-self: center;
+  }
+  @media (max-width: 680px) {
+    .reveal:not(.multi) .targets {
+      width: var(--pad);
+    }
+    .reveal:not(.multi) .target {
+      grid-template-columns: var(--pad);
+    }
+    .reveal:not(.multi) .answer {
+      display: none;
+    }
+    .compact-answer {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      font-size: 50px;
+      line-height: 1.2;
+    }
   }
   .details {
     font-size: 15px;
@@ -192,13 +391,12 @@
     overflow-wrap: anywhere;
   }
   .details div,
-  .caption,
   .hint {
     font-size: 14px;
     color: var(--muted);
   }
   .answer {
-    font-size: min(37vw, 210px);
+    font-size: calc(var(--reference) * 0.8);
     display: grid;
     place-items: center;
     line-height: 1;
@@ -206,7 +404,7 @@
 
   .tools {
     display: flex;
-    justify-content: space-between;
+    justify-content: center;
     width: min(100%, 400px);
   }
   .tools button {
@@ -265,9 +463,6 @@
     }
     .hint {
       font-size: 12px;
-    }
-    .targets {
-      width: min(100%, 43dvh);
     }
   }
 </style>

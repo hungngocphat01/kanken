@@ -24,6 +24,8 @@ type Attempt = {
 };
 export function learner() {
   return {
+    mastered: new Set<string>(),
+    deferred: new Set<string>(),
     cards: new Map<string, Card>(),
     reviews: [] as Review[],
     history: [] as Attempt[],
@@ -123,7 +125,9 @@ export function weakness(catalog: Catalog, user: Learner) {
 function introductions(cat: Catalog, user: Learner, opt: Options) {
   const gradeRows = cat.ranked.filter((c) => c.grade === opt.grade);
   const start = gradeRows[Math.floor(gradeRows.length / 2)].band;
-  const unseen = cat.ranked.filter((c) => !user.cards.has(c.id));
+  const unseen = cat.ranked.filter(
+    (c) => !user.cards.has(c.id) && !user.mastered.has(c.id),
+  );
   const forward = [
     ...unseen.filter((c) => c.band >= start),
     ...unseen.filter((c) => c.band < start),
@@ -149,7 +153,9 @@ function introductions(cat: Catalog, user: Learner, opt: Options) {
     if (row) selected.set(row.id, reason);
     return !!row;
   };
+  const deferred = unseen.filter((c) => user.deferred.has(c.id));
   for (let i = 0; i < opt.budget; i++) {
+    if (take(deferred, "deferred")) continue;
     const slot = opt.session * opt.budget + i;
     const small = opt.budget <= 2;
     const adaptive = small ? slot % 2 === 1 : i >= Math.ceil(opt.budget / 2);
@@ -245,7 +251,8 @@ export function retrieve(cat: Catalog, user: Learner, now: Date, opt: Options) {
       const replacement = new Map<string, string>();
       const candidates = cat.byId.get(id) ?? [];
       const valid = candidates.filter((w) => {
-        if (w.chars.some((c) => used.has(c))) return false;
+        if (w.chars.some((c) => used.has(c) || user.mastered.has(c)))
+          return false;
         const outside = w.chars.filter((c) => !dueSet.has(c));
         if (outside.length !== 1 || user.cards.has(outside[0])) return false;
         const fresh = outside[0];
@@ -256,6 +263,7 @@ export function retrieve(cat: Catalog, user: Learner, now: Date, opt: Options) {
           .find(
             (c) =>
               !used.has(c) &&
+              selected.get(c) !== "deferred" &&
               cat.bands.get(c) === cat.bands.get(fresh) &&
               (selected.get(c) !== "revision" ||
                 grades.get(fresh)! < opt.grade),
