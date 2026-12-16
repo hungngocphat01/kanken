@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { smoothTips, type Stroke } from "./ink";
   import { getStroke } from "perfect-freehand";
-  import type { Stroke } from "./attempt.svelte";
   let {
     smoothing,
     guide,
@@ -30,7 +30,8 @@
   }
   function draw(canvas: HTMLCanvasElement, stroke: Stroke, amount = smoothing) {
     const ctx = canvas.getContext("2d")!;
-    const path = getStroke(stroke.points, {
+    const samples = smoothTips(stroke.points, amount, canvas === base);
+    const path = getStroke(samples, {
       size: 10,
       thinning: 0.36,
       smoothing: amount / 100,

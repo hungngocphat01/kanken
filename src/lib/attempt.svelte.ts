@@ -1,9 +1,5 @@
 import type { Task } from "./study";
-
-export type Stroke = {
-  points: [number, number, number, number][];
-  pen: boolean;
-};
+import type { Stroke } from "./ink";
 
 // Keep raw pointer samples outside Svelte's reactive state.
 export class Attempt {

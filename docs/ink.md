@@ -25,6 +25,12 @@ pyftsubset Yomogi-Regular.ttf --text-file=/tmp/kanken-glyphs.txt --flavor=woff2 
 
 [Signature Pad](https://github.com/szimek/signature_pad) provides a ready-made canvas with velocity-based Bézier strokes. The outline API in perfect-freehand gives Kanken control over texture, pressure and taper while using the same samples for all brushes.
 
+## Touchdown and lift
+
+[The tip filter](../src/lib/ink.ts) uses the existing **Độ mượt** slider. Within 26 ms and 11 units of travel from either end on the 400-unit grid, it nudges brief sideways or backward slips toward the direction of the adjacent stroke. It leaves raw samples intact. The first tip can settle once there is enough motion to infer a direction. The last tip changes only on lift. Zero disables this correction.
+
+These thresholds are provisional. Dots and sustained hooks have guards, but an intentional short flick can resemble a slip. Compare 永 and 心 at 0%, 72% and 100% on a physical iPad.
+
 ## Brush behavior
 
 Ship the smooth pen first. Fountain pen and pencil are future design ideas.
