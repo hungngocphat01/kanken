@@ -1,0 +1,8 @@
+.DS_Store
+dicts/
+node_modules/
+.svelte-kit/
+build/
+.env*
+.playwright-cli/
+static/catalog.json

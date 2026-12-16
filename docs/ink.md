@@ -1,0 +1,31 @@
+# Writing on glass
+
+[Docs](README.md) · [Study flow](study.md)
+
+The learner needs to see whether a dot, hook or crossing landed correctly. Tune smoothing against small deliberate marks as well as long sweeps. Use a square with faint center guides and a Japanese reference glyph aligned to the same grid.
+
+## Input and drawing
+
+- Use [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events). Apply touch-action: none to the writing surface alone. Capture the active pointer on contact. Ignore additional contacts until release. Offer pen-only input for palm contact while keeping controls tappable.
+- Record coordinates relative to the square, pressure and time. Consume [coalesced samples](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/getCoalescedEvents) where available. The ordinary event suffices elsewhere. Discard an interrupted stroke on cancellation or unexpected capture loss.
+- Draw directly to Canvas 2D once per animation frame. Keep completed ink on a separate layer so only the current stroke needs recomputing. Size the backing store for device pixel ratio. Replay normalized strokes on rotation and resize.
+- Use [perfect-freehand](https://github.com/steveruizok/perfect-freehand) for stroke outlines. Start with low streamlining to limit lag. Use real pen pressure when meaningful and simulated pressure for finger input. Finalize the tip on release. A tap must leave a visible dot.
+- Keep strokes in memory for undo, clear and comparison. Keep network requests and framework state updates out of the sample loop. Discard ink when advancing.
+
+[Signature Pad](https://github.com/szimek/signature_pad) provides a ready-made canvas with velocity-based Bézier strokes. The outline API in perfect-freehand gives Kanken control over texture, pressure and taper while using the same samples for all brushes.
+
+## Brush behavior
+
+Ship the smooth pen first. Fountain pen and pencil are future design ideas.
+
+| Brush | Rendering |
+| --- | --- |
+| Pen | Solid ink, restrained width variation, crisp endpoints |
+| Fountain pen | Vary width with stroke direction relative to a fixed nib angle, taper on lift |
+| Pencil | Clip a cached grain texture to the outline and vary opacity with pressure. Anchor grain to the page to avoid shimmer |
+
+## Acceptance on hardware
+
+Run in Safari on iPad with Apple Pencil and on iPhone with a finger. Default to finger input on iPhone. Keep pen-only preference local to each device so iPad settings cannot disable phone practice. Keep the pad and reveal action reachable in portrait, with navigation outside the drawing area.
+
+Write 永 for hooks and changing directions, 口 for corners, 三 for rapid lifts and 語 for dense strokes. Check that dots survive, separate strokes stay separate, corners stay sharp and ink follows the tip. Rest a palm while using pen-only mode. Drag beyond the edge, rotate, undo and reveal. Check scrolling outside the pad and accidental taps near grading controls. Record browser, device and input method. Browser automation alone cannot establish pen feel.
