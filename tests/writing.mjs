@@ -28,6 +28,19 @@ try {
   await click("5");
   await click("Bắt đầu luyện viết");
   assert.match(await labels(), /Cài đặt bút/);
+  const tool = button("Cài đặt bút");
+  assert.ok(
+    await tool.evaluate((el) => {
+      const label = getComputedStyle(el, "::after");
+      return (
+        parseFloat(label.left) >= el.clientWidth &&
+        el.getBoundingClientRect().left +
+          parseFloat(label.left) +
+          parseFloat(label.width) <=
+          innerWidth
+      );
+    }),
+  );
   await page.waitForTimeout(2100);
   assert.equal(await labels(), "none");
   await click("Hiện tên công cụ");

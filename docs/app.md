@@ -26,9 +26,9 @@ The vertical toolbar on the right contains the previous character, stroke undo, 
 
 ## Live pen settings and toolbar hints
 
-Each new study session shows the toolbar labels for two seconds. Pausing, resuming or changing cards leaves them hidden. Tap ⓘ in the upper right to restart the two-second hint.
+Each new study session shows the toolbar labels on the right for two seconds. Pausing, resuming or changing cards leaves them hidden. Tap ⓘ in the upper right to restart the two-second hint.
 
-The sliders icon in the right toolbar opens **Cài đặt bút** alongside practice. It moves below the writing area if there is too little horizontal space. **Độ mượt** changes the stroke outline and replays existing ink from the original samples. **Kích thước ô** scales both writing and reference squares together. The browser remembers both values across cards and sessions, like the tracing switch. On narrow screens the two equal squares wrap if they cannot fit alongside each other.
+The sliders icon in the right toolbar opens **Cài đặt bút** alongside practice. It moves below the writing area if there is too little horizontal space. **Độ mượt** changes the stroke outline and replays existing ink from the original samples. **Cỡ ngòi bút** adjusts the pen width on the study pad and the practice sheet. **Kích thước ô** scales both writing and reference squares together. The browser remembers these values across cards and sessions, like the tracing switch. On narrow screens the two equal squares wrap if they cannot fit alongside each other.
 
 ## Writing and grading milestone
 
@@ -37,6 +37,12 @@ The sliders icon in the right toolbar opens **Cài đặt bút** alongside pract
 On reveal choose **Cạnh nhau** for a separate reference or **Viết đè** to trace a faint Japanese glyph beneath the ink. This choice is local to the browser and persists across sessions and profiles. Alternate Hán Việt readings appear together. For multiple readings the prompt uses up to three KANJIDIC glosses because the first Vietnamese sense may belong to a different reading. For example, the first meaning supplied for 弁 describes a hat. The example word translation comes from JMdict. 畑 lacks Hán Việt, so its cue uses a dash.
 
 Tap ○ for **Nhớ** to advance immediately. Tap × for **Không nhớ** to keep writing at the original pad size, then **Tiếp tục**. Practice strokes do not create additional grades. The last character saves the entire exercise. Use the right toolbar arrow during practice or the arrow on the summary to step back one character. It reopens the comparison with the original ink and removes the completed result before regrading. The next pad also keeps its ink. This works within the active session until a reload or profile change. The summary lets you expand missed characters without grading again.
+
+## Optional handwriting practice
+
+At the end of a session, each character graded ○ or × has a **Luyện chữ này** button. The white sheet contains five progressively lighter references in the top row and one reference followed by four empty cells in the second row. **Để buổi sau** and **Đã thuộc vĩnh viễn** do not generate practice rows.
+
+Pinch to zoom from fit to 10× or use the magnifier buttons. Drag with two fingers to move the page. Tap the percentage to reset. Tap the dot to change the nib size. Undo follows drawing order across cells. Closing the sheet discards the temporary ink and returns to the same results. No review, word history, budget or schedule is written.
 
 ### What survives closing the page?
 

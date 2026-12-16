@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Glyph from "./Glyph.svelte";
+  import Nib from "./Nib.svelte";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import Columns2 from "@lucide/svelte/icons/columns-2";
   import Layers2 from "@lucide/svelte/icons/layers-2";
@@ -17,6 +19,7 @@
   import type { Task, Index, Answer } from "./study";
   let {
     showLabels,
+    nib = $bindable(),
     smoothing = $bindable(),
     padSize = $bindable(),
     overlay,
@@ -34,6 +37,7 @@
     toggle,
   }: {
     showLabels: boolean;
+    nib: number;
     smoothing: number;
     padSize: number;
     overlay: boolean;
@@ -116,6 +120,7 @@
           <div class="target" hidden={reveal && i !== current}>
             <Pad
               bind:this={pads[i]}
+              {nib}
               {smoothing}
               strokes={attempt.ink[i]}
               guide={reveal && overlay && current === i ? char.id : undefined}
@@ -126,7 +131,7 @@
             />
             {#if reveal && current === i}
               {#if !overlay}<div class="square answer" lang="ja">
-                  {char.id}
+                  <Glyph character={char.id} />
                 </div>{/if}
               <div class="details">
                 {#if !word}<b lang="ja">{char.example}</b> · {char.translation}{:else}<b>
@@ -239,6 +244,7 @@
           onchange={() =>
             localStorage.setItem("kanken.smoothing", String(smoothing))}
         />
+        <Nib bind:nib />
         <label for="pad-size">Kích thước ô <span>{padSize}%</span></label>
         <input
           id="pad-size"
@@ -402,6 +408,8 @@
     }
   }
   .writing {
+    max-width: 100%;
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -437,14 +445,36 @@
   .rail button {
     position: relative;
   }
+  .showLabels {
+    margin-right: 96px;
+  }
+  .practice:is(.multi, .side):has(.showLabels) {
+    --available: calc(100vw - 196px);
+  }
+  @media (max-width: 680px) {
+    .practice:has(.showLabels) {
+      --available: calc(100vw - 196px);
+    }
+  }
+  @media (min-width: 681px) {
+    .practice:not(.side):not(.multi)
+      .writing:has(.showLabels):has(+ .pen-settings) {
+      width: calc(var(--max-pad) + 160px);
+    }
+  }
+  .writing:has(.showLabels) .targets {
+    flex-shrink: 0;
+  }
   .showLabels button::after {
     content: attr(aria-label);
     position: absolute;
-    right: calc(100% + 12px);
-    white-space: nowrap;
+    left: calc(100% + 10px);
+    width: 90px;
+    text-align: left;
+    line-height: 1.3;
     color: #68716fd9;
     background: #fcfaf5ee;
-    padding: 5px 9px;
+    padding: 3px;
     border-radius: 6px;
     font-size: 13px;
     font-weight: 500;
@@ -507,19 +537,17 @@
       width: 100%;
       max-width: 400px;
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      column-gap: 18px;
+      grid-template-columns: auto 1fr;
+      gap: 0 18px;
       padding-bottom: 5px;
     }
     .pen-settings header {
       grid-column: 1/-1;
     }
-    .pen-settings label {
+    .pen-settings label,
+    .pen-settings :global(label) {
       margin: 0;
       font-size: 13px;
-    }
-    .pen-settings input {
-      grid-row: 3;
     }
     .board {
       gap: 10px;
@@ -536,7 +564,6 @@
     color: var(--muted);
   }
   .answer {
-    font-size: calc(var(--pad) * 0.8);
     display: grid;
     place-items: center;
     line-height: 1;

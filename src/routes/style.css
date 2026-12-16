@@ -615,3 +615,19 @@ select {
     gap: 8px;
   }
 }
+.result-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+.result-row details {
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.result-row button {
+  margin-top: 10px;
+  color: var(--red);
+  font-size: 14px;
+}

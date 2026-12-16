@@ -15,6 +15,8 @@
   import "./style.css";
   import { Attempt } from "$lib/attempt.svelte";
   import Info from "@lucide/svelte/icons/info";
+  import Worksheet from "$lib/Worksheet.svelte";
+  import PenLine from "@lucide/svelte/icons/pen-line";
   import Practice from "$lib/Practice.svelte";
   import {
     makeIndex,
@@ -54,6 +56,8 @@
   let dialog = $state<HTMLDialogElement>();
   let extra = $state(5);
   let ready = $state(false);
+  let sheet = $state("");
+  let nib = $state(10);
   let smoothing = $state(72);
   let padSize = $state(90);
   let showLabels = $state(false);
@@ -141,6 +145,7 @@
   onMount(() => {
     ready = true;
     select(Number(localStorage.getItem("kanken.profile")) === 2 ? 2 : 1);
+    nib = Number(localStorage.getItem("kanken.nib") ?? 10);
     smoothing = Number(localStorage.getItem("kanken.smoothing") ?? 72);
     padSize = Number(localStorage.getItem("kanken.padSize") ?? 90);
     overlay = localStorage.getItem("kanken.overlay") === "true";
@@ -495,6 +500,7 @@
       <Practice
         attempt={active}
         {showLabels}
+        bind:nib
         bind:smoothing
         bind:padSize
         current={p.partial?.length ?? 0}
@@ -516,7 +522,7 @@
     {/key}
   </div>
 {:else if page === "done" && index}
-  <section class="form summary">
+  <section class="form summary" inert={!!sheet}>
     <header>{@render backButton()}{@render brand()}</header>
     <div class="step">
       <Check size={19} />Đã hoàn thành {results.length} bài
@@ -528,24 +534,45 @@
     </h1>
     {#if buried}<p>Để buổi sau · {buried} chữ</p>{/if}
     {#if mastered}<p>Đã thuộc vĩnh viễn · {mastered} chữ</p>{/if}
-    {#if missed.length}
-      <h2><RotateCcw size={17} />Chữ cần ôn lại</h2>
-      {#each missed as row}
-        {@const c = index.chars.get(row.id)!}
-        <details>
-          <summary>
-            <strong lang="ja">{c.id}</strong>{c.hv}
-            <ChevronRight size={18} />
-          </summary>
-          <p>{c.meaning}</p>
-          <p lang="ja">{c.example} · {c.reading}<br />{c.on}　{c.kun}</p>
-        </details>
-      {/each}
-    {:else if graded && !buried && !mastered}<p>
-        Bạn đã nhớ tất cả các chữ trong buổi học này.
-      </p>{/if}
+    {#each [false, true] as remembered}
+      {@const rows = outcomes.filter((o) => o.ok === remembered)}
+      {#if rows.length}
+        <h2>
+          {#if remembered}<Check size={17} />Chữ đã nhớ{:else}<RotateCcw
+              size={17}
+            />Chữ cần ôn lại{/if}
+        </h2>
+        {#each rows as row}
+          {@const c = index.chars.get(row.id)!}
+          <div class="result-row">
+            <details>
+              <summary>
+                <strong lang="ja">{c.id}</strong>{c.hv}<ChevronRight
+                  size={18}
+                />
+              </summary>
+              <p>{c.meaning}</p>
+              <p lang="ja">{c.example} · {c.reading}<br />{c.on}　{c.kun}</p>
+            </details>
+            <button onclick={() => (sheet = c.id)}>
+              <PenLine size={16} />Luyện chữ này
+            </button>
+          </div>
+        {/each}
+      {/if}
+    {/each}
     <button class="primary" onclick={() => go("home")}>
       Về hôm nay <ArrowRight size={18} />
     </button>
   </section>
+  {#if sheet}
+    <Worksheet
+      character={sheet}
+      {smoothing}
+      bind:nib
+      {fingerEnabled}
+      {toggle}
+      close={() => (sheet = "")}
+    />
+  {/if}
 {/if}

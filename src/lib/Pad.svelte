@@ -1,18 +1,23 @@
 <script lang="ts">
+  import Glyph from "./Glyph.svelte";
   import { onMount } from "svelte";
   import { smoothTips, type Stroke } from "./ink";
   import { getStroke } from "perfect-freehand";
   let {
+    nib,
     smoothing,
     guide,
+    paper = false,
     strokes,
     locked,
     fingerEnabled,
     changed,
     label,
   }: {
+    nib: number;
     smoothing: number;
     guide?: string;
+    paper?: boolean;
     strokes: Stroke[];
     locked: boolean;
     fingerEnabled: boolean;
@@ -28,11 +33,16 @@
   function erase(canvas: HTMLCanvasElement) {
     canvas.getContext("2d")!.clearRect(0, 0, 400, 400);
   }
-  function draw(canvas: HTMLCanvasElement, stroke: Stroke, amount = smoothing) {
+  function draw(
+    canvas: HTMLCanvasElement,
+    stroke: Stroke,
+    amount = smoothing,
+    size = nib,
+  ) {
     const ctx = canvas.getContext("2d")!;
     const samples = smoothTips(stroke.points, amount, canvas === base);
     const path = getStroke(samples, {
-      size: 10,
+      size,
       thinning: 0.36,
       smoothing: amount / 100,
       streamline: 0.1,
@@ -53,9 +63,9 @@
     }
     ctx.fill();
   }
-  function replay(amount = smoothing) {
+  function replay(amount = smoothing, size = nib) {
     erase(base);
-    for (const s of strokes) draw(base, s, amount);
+    for (const s of strokes) draw(base, s, amount, size);
   }
   function cancel() {
     cancelAnimationFrame(frame);
@@ -68,7 +78,9 @@
   function resize() {
     const size = Math.max(
       1,
-      Math.round(surface.getBoundingClientRect().width * devicePixelRatio),
+      paper
+        ? 640
+        : Math.round(surface.getBoundingClientRect().width * devicePixelRatio),
     );
     if (base.width === size && base.height === size) return;
     if (active) box = surface.getBoundingClientRect();
@@ -103,7 +115,7 @@
   });
   $effect(() => {
     // Re-render from the original samples so adjusting the slider is reversible.
-    if (base) replay(smoothing);
+    if (base) replay(smoothing, nib);
   });
   function sample(e: PointerEvent | Touch, time: number) {
     const pressure = "pressure" in e ? e.pressure : e.force;
@@ -208,6 +220,9 @@
       return;
     }
   }
+  export function cancelFinger() {
+    if (active && !active.pen) cancel();
+  }
   export function undo() {
     cancel();
     strokes.pop();
@@ -223,6 +238,7 @@
 
 <div
   class="square"
+  class:paper
   class:locked
   bind:this={surface}
   role="img"
@@ -233,7 +249,7 @@
   onpointercancel={abort}
   onlostpointercapture={abort}
 >
-  {#if guide}<span class="guide" lang="ja">{guide}</span>{/if}
+  {#if guide}<span class="guide"><Glyph character={guide} /></span>{/if}
   <canvas bind:this={base}></canvas><canvas bind:this={live}></canvas>
 </div>
 
@@ -250,10 +266,15 @@
     inset: 0;
     display: grid;
     place-items: center;
-    font-size: calc(var(--pad) * 0.8);
+
     line-height: 1;
-    opacity: 0.2;
+    opacity: var(--guide-opacity, 0.2);
     pointer-events: none;
+  }
+  .paper {
+    background: white;
+    border: none;
+    border-radius: 0;
   }
   .locked {
     touch-action: auto;

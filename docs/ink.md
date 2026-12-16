@@ -15,6 +15,8 @@ node -e 'const text=require("fs").readFileSync("static/catalog.json","utf8");pro
 pyftsubset Yomogi-Regular.ttf --text-file=/tmp/kanken-glyphs.txt --flavor=woff2 --output-file=static/fonts/yomogi.woff2
 ```
 
+[Glyph](../src/lib/Glyph.svelte) measures visible bounds after Yomogi loads and centers the character in a 400-unit SVG viewBox shared by the reference, tracing overlay and ten-cell worksheet. The nib setting uses this same coordinate system and defaults to 10 units. The worksheet keeps a fixed pixel buffer per layer to avoid reallocating 20 canvases during a pinch.
+
 ## Input and drawing
 
 - Use [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events). Apply touch-action: none to the writing surface alone. Capture the active pointer on contact. A pen takes priority over a resting finger. If the initial down is missing, start from the first available pen move with the tip down. Accept stylus touch events on the pad and suppress duplicate pointer samples until lift. Keep controls tappable.
