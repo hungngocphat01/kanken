@@ -24,6 +24,14 @@ try {
   await button("Xem đáp án").waitFor();
   const first = (await profile()).queue[0].ids[0];
   assert.ok(!(await page.locator("body").innerText()).includes(first));
+  const title = await page.getByRole("heading").boundingBox();
+  await page.mouse.move(title.x + 2, title.y + title.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(title.x + title.width - 2, title.y + title.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => getSelection().toString()), "");
   const pad = page.locator("canvas").first();
   const ink = () =>
     pad.evaluate((c) =>
@@ -46,14 +54,28 @@ try {
   await page.getByText(first, { exact: true }).waitFor();
   await page.waitForTimeout(100);
   assert.ok(await ink());
+  assert.equal(await button("Nhớ").innerText(), "");
+  await click("Nhớ");
+  await button("Xem đáp án").waitFor();
+  await page.getByRole("img", { name: "Ô viết 1" }).tap();
+  await click("Quay lại chữ trước");
+  await page.getByText(first, { exact: true }).waitFor();
+  await page.waitForTimeout(100);
+  assert.ok(await ink());
+  assert.equal((await profile()).events.length, 0);
   await click("Không nhớ");
-  await click("Tiếp tục");
+  await button("Xem đáp án").waitFor();
+  await page.waitForTimeout(100);
+  assert.ok(await ink());
+  assert.deepEqual(
+    (await profile()).events.map((e) => e.answers),
+    [[false]],
+  );
   await open();
   await click("Tiếp tục");
   for (let i = 0; i < 4; i++) {
     await click("Xem đáp án");
     await click("Nhớ");
-    await click("Tiếp tục");
   }
   await page.getByText("Bạn nhớ 4/5 chữ").waitFor();
   await click("Về hôm nay");
@@ -87,10 +109,17 @@ try {
   await open();
   await click("Bắt đầu luyện viết");
   await click("Xem đáp án");
-  await button("Nhớ").first().click();
-  assert.ok(await button("Tiếp tục").isDisabled());
-  await button("Không nhớ").last().click();
-  await click("Tiếp tục");
+  await page.getByText("学", { exact: true }).waitFor();
+  await click("Nhớ");
+  await page.getByText("校", { exact: true }).waitFor();
+  await click("Quay lại chữ trước");
+  await page.getByText("学", { exact: true }).waitFor();
+  await click("Nhớ");
+  await click("Nhớ");
+  await page.getByText("Bạn nhớ 2/2 chữ").waitFor();
+  await click("Quay lại chữ trước");
+  await page.getByText("校", { exact: true }).waitFor();
+  await click("Không nhớ");
   await page.getByText("Bạn nhớ 1/2 chữ").waitFor();
   assert.deepEqual(
     await page.evaluate(

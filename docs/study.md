@@ -11,14 +11,14 @@ A learner who reads advanced material may still struggle to write first-grade ka
 | Prompt | **HỌC** · học (or English *study*) · がっこう. Give the Hán Việt reading, character meaning and one typical word entirely in hiragana. |
 | Write | Write one character on the pad. **Hoàn tác** removes the last stroke. **Xóa hết** clears this attempt. **Xem đáp án** works even when recall fails completely. |
 | Compare | Keep the attempt visible alongside **学**. Show 学校 (がっこう), the meaning, on and kun readings and access to related words. The learner judges the result. |
-| Rate | Choose **Nhớ** or **Không nhớ** independently for each character. |
+| Rate | Tap ○ (**Nhớ**) or × (**Không nhớ**) to advance immediately. The back arrow restores the previous comparison and handwriting. |
 | Continue | Save the attempt and its character ratings and move to the next card. Leaving before rating keeps the schedule intact. |
 
 Use a generic page title during recall. Keep the answer out of example spellings, accessibility labels and page headings until reveal. Keep the prompt legible while writing. On a narrow iPhone, resize both squares equally on reveal and keep grading actions clear of the writing area.
 
 ## Learn by word
 
-For 学校, reveal 学 and 校 with two buttons under each. Remembering 学 and forgetting 校 gives each character its own result with the same weight as a standalone review. For 食べ物, the writing targets are 食 and 物. Preserve the original spelling and reading for lookup and reveal.
+For 学校, compare and grade 学 first, then 校. Remembering 学 and forgetting 校 gives each character its own result with the same weight as a standalone review. For 食べ物, the writing targets are 食 and 物. Preserve the original spelling and reading for lookup and reveal.
 
 Keep a per-learner history of word attempts and their character outcomes. Use it to vary exercises and identify difficult compounds. Only characters have schedules. Prefer compounds whose targets are all due. When an exercise includes an early review, update every target independently at the actual review time. Only offer words whose kanji all belong to grades 1–6. See [the eligibility decision](selection.md#decision-a--strict-eligibility-for-compound-practice-2026-12-16). Choose individual, compound or mixed practice. A word can introduce at most one new character. Charge the daily budget per new character. When eligible words run out, compound mode leaves unmatched characters due and mixed mode continues with individual exercises.
 

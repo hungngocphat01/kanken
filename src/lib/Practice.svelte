@@ -2,20 +2,23 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Eraser from "@lucide/svelte/icons/eraser";
   import Eye from "@lucide/svelte/icons/eye";
-  import ArrowRight from "@lucide/svelte/icons/arrow-right";
-  import Check from "@lucide/svelte/icons/check";
+  import Circle from "@lucide/svelte/icons/circle";
+  import type { Attempt } from "./attempt.svelte";
+
   import X from "@lucide/svelte/icons/x";
   import PenTool from "@lucide/svelte/icons/pen-tool";
   import Pad from "./Pad.svelte";
   import type { Task, Index } from "./study";
   let {
     task,
+    attempt,
     index,
     save,
     penOnly,
     toggle,
   }: {
     task: Task;
+    attempt: Attempt;
     index: Index;
     save: (answers: boolean[]) => void;
     penOnly: boolean;
@@ -23,21 +26,22 @@
   } = $props();
   let chars = $derived(task.ids.map((id) => index.chars.get(id)!));
   let word = $derived(index.words.get(task.word));
-  let reveal = $state(false);
+  let reveal = $derived(attempt.revealed);
+  let current = $derived(attempt.answers.length);
   let pads: Pad[] = [];
-  let order = $state<number[]>([]);
-  let answers = $state<Record<number, boolean>>({});
+
   function undo() {
-    const i = order.pop();
+    const i = attempt.order.pop();
     if (i !== undefined) pads[i].undo();
   }
   function clear() {
     pads.forEach((p) => p.clear());
-    order = [];
+    attempt.order = [];
   }
-  function finish() {
-    const result = chars.map((_, i) => answers[i]);
-    if (result.every((x) => x !== undefined)) save(result);
+  function rate(yes: boolean) {
+    const answers = [...attempt.answers, yes];
+    if (answers.length === chars.length) save(answers);
+    else attempt.answers.push(yes);
   }
 </script>
 
@@ -57,15 +61,16 @@
     </div>{/if}
   <div class="targets">
     {#each chars as char, i}
-      <div class="target">
+      <div class="target" hidden={reveal && i !== current}>
         <Pad
           bind:this={pads[i]}
+          strokes={attempt.ink[i]}
           locked={reveal}
           {penOnly}
-          changed={() => order.push(i)}
+          changed={() => attempt.order.push(i)}
           label={"Ô viết " + (i + 1)}
         />
-        {#if reveal}
+        {#if reveal && current === i}
           <div class="square answer" lang="ja">{char.id}</div>
           <div class="details">
             {#if !word}<b lang="ja">{char.example}</b> · {char.translation}{:else}<b>
@@ -80,10 +85,10 @@
             {#each [false, true] as yes}
               <button
                 class:yes
-                aria-pressed={answers[i] === yes}
-                onclick={() => (answers[i] = yes)}
+                aria-label={yes ? "Nhớ" : "Không nhớ"}
+                onclick={() => rate(yes)}
               >
-                {#if yes}<Check size={18} />Nhớ{:else}<X size={18} />Không nhớ{/if}
+                {#if yes}<Circle size={30} />{:else}<X size={36} />{/if}
               </button>
             {/each}
           </div>
@@ -92,20 +97,15 @@
     {/each}
   </div>
   {#if reveal}
-    {#if word}<strong lang="ja">{task.word}（{word.reading}）</strong>{/if}
-    <button
-      class="primary"
-      disabled={Object.keys(answers).length !== chars.length}
-      onclick={finish}
-    >
-      Tiếp tục <ArrowRight size={19} />
-    </button>
+    {#if word}<strong lang="ja">
+        {task.word}（{word.reading}） · {current + 1}/{chars.length}
+      </strong>{/if}
   {:else}
     <div class="tools">
-      <button onclick={undo} disabled={!order.length}>
+      <button onclick={undo} disabled={!attempt.order.length}>
         <Undo2 size={17} />Hoàn tác
       </button>
-      <button onclick={clear} disabled={!order.length}>
+      <button onclick={clear} disabled={!attempt.order.length}>
         <Eraser size={17} />Xóa hết
       </button>
       <button aria-pressed={penOnly} onclick={toggle}>
@@ -119,7 +119,7 @@
           ? "Viết từng chữ Kanji theo thứ tự, bỏ qua hiragana."
           : "Viết từ trí nhớ. Bạn có thể để trống nếu chưa nhớ."}
     </p>
-    <button class="primary" onclick={() => (reveal = true)}>
+    <button class="primary" onclick={() => (attempt.revealed = true)}>
       <Eye size={19} />Xem đáp án
     </button>
   {/if}
@@ -167,9 +167,8 @@
   .caption {
     width: min(100%, 520px);
   }
-  .multi.reveal .targets,
-  .multi.reveal .caption {
-    width: min(100%, 375px);
+  .reveal .target[hidden] {
+    display: none;
   }
   .target {
     display: grid;
@@ -204,9 +203,7 @@
     place-items: center;
     line-height: 1;
   }
-  .multi .answer {
-    font-size: min(37vw, 140px);
-  }
+
   .tools {
     display: flex;
     justify-content: space-between;
@@ -221,17 +218,13 @@
     color: var(--red);
   }
   .ratings button {
-    background: white;
-    border: 1px solid var(--line);
+    border: 1px solid var(--red);
     border-radius: 12px;
-    height: 52px;
-  }
-  .ratings button[aria-pressed="true"] {
+    height: 64px;
     background: #fae7df;
-    border-color: var(--red);
     color: var(--red);
   }
-  .ratings .yes[aria-pressed="true"] {
+  .ratings .yes {
     background: #e1efe7;
     color: #206346;
     border-color: #206346;

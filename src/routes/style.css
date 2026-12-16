@@ -503,3 +503,13 @@ summary::-webkit-details-marker {
   display: grid;
   place-items: center;
 }
+
+.workspace,
+.workspace * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.summary header button {
+  width: 44px;
+}

@@ -97,3 +97,15 @@ export function submit(p: Progress, answers: boolean[], now: Date): Progress {
     events: [...p.events, { ...task, answers, at: +now, session: p.session }],
   };
 }
+
+export function reopen(p: Progress): Progress {
+  const previous = p.events.at(-1);
+  if (!previous || previous.session !== p.session)
+    throw Error("No previous exercise");
+  const { ids, word } = previous;
+  return {
+    ...p,
+    events: p.events.slice(0, -1),
+    queue: [{ ids, word }, ...p.queue],
+  };
+}

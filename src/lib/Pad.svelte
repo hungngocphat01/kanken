@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getStroke } from "perfect-freehand";
+  import type { Stroke } from "./attempt.svelte";
   let {
+    strokes,
     locked,
     penOnly,
     changed,
     label,
-  }: { locked: boolean; penOnly: boolean; changed: () => void; label: string } =
-    $props();
+  }: {
+    strokes: Stroke[];
+    locked: boolean;
+    penOnly: boolean;
+    changed: () => void;
+    label: string;
+  } = $props();
   let surface: HTMLDivElement, base: HTMLCanvasElement, live: HTMLCanvasElement;
-  type Point = [number, number, number, number];
-  type Stroke = { points: Point[]; pen: boolean };
-  const strokes: Stroke[] = [];
   let active: Stroke | undefined,
     pointer = -1,
     frame = 0,
@@ -19,19 +23,28 @@
   function erase(canvas: HTMLCanvasElement) {
     canvas.getContext("2d")!.clearRect(0, 0, 400, 400);
   }
-  function draw(canvas: HTMLCanvasElement, stroke: Stroke, last = true) {
+  function draw(canvas: HTMLCanvasElement, stroke: Stroke) {
     const ctx = canvas.getContext("2d")!;
     const path = getStroke(stroke.points, {
       size: 10,
       thinning: 0.36,
-      smoothing: 0.45,
-      streamline: 0.24,
+      smoothing: 0.72,
+      streamline: 0.1,
       simulatePressure: !stroke.pen,
-      last,
+      // Let the live tip reach the latest sample even when smoothing.
+      last: true,
     });
     ctx.fillStyle = "#172d39";
     ctx.beginPath();
-    for (const [x, y] of path) ctx.lineTo(x, y);
+    if (!path.length) return;
+    const [firstX, firstY] = path[0];
+    const [lastX, lastY] = path[path.length - 1];
+    ctx.moveTo((firstX + lastX) / 2, (firstY + lastY) / 2);
+    for (let i = 0; i < path.length; i++) {
+      const [x, y] = path[i];
+      const [nx, ny] = path[(i + 1) % path.length];
+      ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+    }
     ctx.fill();
   }
   function replay() {
@@ -58,6 +71,7 @@
     replay();
   }
   onMount(() => {
+    live.getContext("2d", { desynchronized: true });
     const observer = new ResizeObserver(resize);
     observer.observe(surface);
     resize();
@@ -86,12 +100,13 @@
       (penOnly && e.pointerType !== "pen")
     )
       return;
+    e.preventDefault();
     box = surface.getBoundingClientRect();
     pointer = e.pointerId;
     surface.setPointerCapture(pointer);
     active = { points: [], pen: e.pointerType === "pen" };
     sample(e);
-    draw(live, active, false);
+    draw(live, active);
   }
   function move(e: PointerEvent) {
     if (pointer !== e.pointerId || !active) return;
@@ -102,7 +117,7 @@
       frame = requestAnimationFrame(() => {
         frame = 0;
         erase(live);
-        if (active) draw(live, active, false);
+        if (active) draw(live, active);
       });
   }
   function end(e: PointerEvent) {

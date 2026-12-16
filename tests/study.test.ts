@@ -7,6 +7,7 @@ import {
   plan,
   restore,
   submit,
+  reopen,
   type Progress,
 } from "../src/lib/study.ts";
 const index = makeIndex(
@@ -41,4 +42,17 @@ test("compound answers survive local replay separately", () => {
   );
   assert.ok(user.cards.get("学")!.due > user.cards.get("校")!.due);
   assert.deepEqual(user.history[0].answers, [true, false]);
+});
+
+test("replacing a rating keeps the original queue and only one review per target", () => {
+  const p = begin(initial, [
+    { word: "学校", ids: ["学", "校"] },
+    { word: "", ids: ["人"] },
+  ]);
+  const undone = reopen(submit(p, [true, false], now));
+  assert.deepEqual(undone, p);
+  const user = restore(submit(undone, [true, true], now));
+  assert.equal(user.history.length, 1);
+  assert.equal(user.cards.get("校")!.reps, 1);
+  assert.deepEqual(user.history[0].answers, [true, true]);
 });

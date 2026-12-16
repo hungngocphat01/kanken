@@ -12,6 +12,7 @@
   import Clock3 from "@lucide/svelte/icons/clock-3";
   import "@fontsource-variable/inter/index.css";
   import "./style.css";
+  import { Attempt } from "$lib/attempt.svelte";
   import Practice from "$lib/Practice.svelte";
   import {
     makeIndex,
@@ -19,6 +20,7 @@
     plan,
     profileKey,
     submit,
+    reopen,
     type Index,
     type Progress,
     type Settings,
@@ -60,6 +62,27 @@
   let results = $derived(
     p?.events.filter((e) => e.session === p!.session) ?? [],
   );
+  let attempts = $state.raw<Attempt[]>([]);
+  let active = $derived(attempts[results.length]);
+  let canBack = $derived(
+    !!active?.answers.length || !!attempts[results.length - 1],
+  );
+
+  function enterSession() {
+    if (!active) {
+      const drafts = new Array<Attempt>(results.length);
+      attempts = drafts.concat(p!.queue.map((task) => new Attempt(task)));
+    }
+    go("practice");
+  }
+  function previous() {
+    if (active?.answers.length) {
+      active.answers.pop();
+      return;
+    }
+    if (!canBack || !p) return;
+    if (persist(reopen(p))) go("practice");
+  }
   let outcomes = $derived(
     results.flatMap((e) => e.ids.map((id, i) => ({ id, ok: e.answers[i] }))),
   );
@@ -76,6 +99,7 @@
       const stored = localStorage.getItem(profileKey(id));
       const data = stored ? JSON.parse(stored) : undefined;
       localStorage.setItem("kanken.profile", String(id));
+      attempts = [];
       profile = id;
       p = data;
       draft = { ...defaults, ...p?.settings };
@@ -120,7 +144,7 @@
     } else {
       const next = { settings, queue: [], session: -1, events: [] };
       if (persist(begin(next, plan(index, next, new Date()).exercises)))
-        go("practice");
+        enterSession();
     }
   }
   function save(answers: boolean[]) {
@@ -129,7 +153,11 @@
   }
   function start() {
     if (!p || !planned) return;
-    if (p.queue.length || persist(begin(p, planned.exercises))) go("practice");
+    if (!p.queue.length) {
+      if (!persist(begin(p, planned.exercises))) return;
+      attempts = [];
+    }
+    enterSession();
   }
   function changeMode(mode: Mode) {
     if (p) persist({ ...p, settings: { ...p.settings, mode } });
@@ -140,6 +168,15 @@
   }
 </script>
 
+{#snippet backButton()}
+  <button
+    aria-label="Quay lại chữ trước"
+    disabled={!canBack}
+    onclick={previous}
+  >
+    <ArrowLeft size={23} />
+  </button>
+{/snippet}
 {#snippet brand()}
   <div class="brand">
     <img src="/seal.svg" width="38" height="38" alt="" />Kanken
@@ -235,7 +272,7 @@
               <b>Cách luyện viết</b>
               <p>
                 Đọc gợi ý, viết từ trí nhớ rồi so với đáp án. Bạn tự đánh giá
-                từng chữ là “Nhớ” hoặc “Không nhớ”.
+                từng chữ là “Nhớ” (○) hoặc “Không nhớ” (×).
               </p>
             </div>
             <button class="primary" disabled={!index} onclick={configure}>
@@ -318,6 +355,7 @@
 {:else if page === "practice" && p && index}
   <div class="workspace">
     <header>
+      {@render backButton()}
       <button aria-label="Tạm dừng" onclick={() => go("home")}>
         <X size={22} />
       </button>
@@ -326,12 +364,19 @@
       <span>{results.length + 1} / {results.length + p.queue.length}</span>
     </header>
     {#key p.events.length}
-      <Practice task={p.queue[0]} {index} {save} {penOnly} {toggle} />
+      <Practice
+        attempt={active}
+        task={p.queue[0]}
+        {index}
+        {save}
+        {penOnly}
+        {toggle}
+      />
     {/key}
   </div>
 {:else if page === "done" && index}
   <section class="form summary">
-    {@render brand()}
+    <header>{@render backButton()}{@render brand()}</header>
     <div class="step">
       <Check size={19} />Đã hoàn thành {results.length} bài
     </div>

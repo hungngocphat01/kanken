@@ -20,7 +20,7 @@ Return to **Hôm nay** to resume, change the goal, or choose between individual,
 
 On reveal compare each square with the Japanese glyph next to it. Alternate Hán Việt readings appear together. For multiple readings the prompt uses up to three KANJIDIC glosses because the first Vietnamese sense may belong to a different reading. For example, the first meaning supplied for 弁 describes a hat. The example word translation comes from JMdict. 畑 lacks Hán Việt, so its cue uses a dash.
 
-Choose **Nhớ** or **Không nhớ** for every target. **Tiếp tục** saves the entire answer, including word and timestamp. Closing the session earlier leaves that exercise unrated. The summary lets you expand missed characters without grading again.
+Tap ○ for **Nhớ** or × for **Không nhớ** to advance immediately. The last character saves the entire exercise. Use the top-left arrow during practice or on the summary to step back one character. It reopens the comparison with the original ink and removes the completed result before regrading. The next pad also keeps its ink. This works within the active session until a reload or profile change. The summary lets you expand missed characters without grading again.
 
 ### What survives closing the page?
 
