@@ -15,7 +15,11 @@ If the PostgreSQL URL uses a private CA, mount that CA read-only into the Kanken
 
 With a host-level proxy, leave Kanken bound to loopback, set `KANKEN_ORIGIN` to your public HTTPS origin, and point the proxy upstream at the published host port. For example, an upstream in an already-managed Caddy configuration could be `reverse_proxy 127.0.0.1:3000`.
 
-For an existing containerized reverse proxy and a registry-based Portainer stack, use [compose.portainer.yaml](../compose.portainer.yaml). Publish the image with `docker buildx build --platform linux/amd64,linux/arm64 -t REGISTRY/kanken:VERSION --push .`. Supply `KANKEN_IMAGE`, `KANKEN_ORIGIN`, `CADDY_NETWORK` (the name of the existing proxy network), and `DATABASE_URL` in Portainer. The stack joins Kanken to that network and publishes no host port. The proxy upstream is `kanken:3000`.
+## Portainer builds from Git
+
+In a **Docker Standalone** environment, create a stack using **Repository**. Set the repository URL to `https://github.com/hungngocphat01/kanken.git` and the reference to `refs/heads/main`. Configure repository read access if needed. Portainer checks out the source on the deployment server and builds Kanken using the root Dockerfile. Use **Pull and redeploy**, or enable GitOps updates, to rebuild when the repository changes. [Portainer Git stacks](https://docs.portainer.io/user/docker/stacks/add)
+
+For an existing containerized Caddy proxy, set **Compose path** to `compose.portainer.yaml`. Set `KANKEN_ORIGIN`, `CADDY_NETWORK` (the existing proxy network), and `DATABASE_URL` in the stack environment. The proxy upstream is `kanken:3000`. The stack publishes no host port.
 
 ## Portainer with Cloudflare Tunnel and Caddy
 
@@ -45,11 +49,10 @@ For the tunnel you created, add a published application route for the public hos
 
 ### 4. Deploy the Portainer stack
 
-Set these variables in the stack environment and deploy [compose.portainer.tunnel.yaml](../compose.portainer.tunnel.yaml):
+Use the Git stack settings above and set **Compose path** to `compose.portainer.tunnel.yaml`. Set these variables in the stack environment:
 
 | Variable | Value |
 | --- | --- |
-| `KANKEN_IMAGE` | Published Kanken image that includes the catalog and health check. |
 | `DATABASE_URL` | URL to the existing PostgreSQL database, with its TLS options. |
 | `KANKEN_ORIGIN` | Public HTTPS origin matching the route, such as `https://kanken.example.com`, without a trailing slash. |
 | `CADDY_NETWORK` | Existing Docker network name from step 1. |
@@ -67,7 +70,7 @@ The header's **Đổi mật khẩu** link opens the account password form. The l
 
 ## Updates and migration
 
-Add a new numbered SQL file under `db/`; leave applied files intact. The runner takes a PostgreSQL advisory lock, checks checksums and commits each file with its migration record. Re-running the same image is safe. Back up Kanken's schema before an upgrade. After pulling app source updates, run `docker compose up -d --build` to rebuild and apply migrations on startup. When deploying a registry image, update the tag in Portainer. For a reviewed maintenance rollout, operators can also run `node scripts/migrate.ts` from the new image before switching traffic. Use separate releases for additive schema changes, backfills and column removal. Reverting only the app image requires the old app to still support the current schema.
+Add a new numbered SQL file under `db/`; leave applied files intact. The runner takes a PostgreSQL advisory lock, checks checksums and commits each file with its migration record. Re-running the same image is safe. Back up Kanken's schema before an upgrade. After pulling app source updates, run `docker compose up -d --build` to rebuild and apply migrations on startup. For a Portainer Git stack, use **Pull and redeploy** or the configured GitOps update trigger. For a reviewed maintenance rollout, operators can also run `node scripts/migrate.ts` from the new image before switching traffic. Use separate releases for additive schema changes, backfills and column removal. Reverting only the app image requires the old app to still support the current schema.
 
 The browser has no local PostgreSQL. It writes one versioned draft under `kanken.sync.v1.<account UUID>`. The draft has the local progress, base server revision, local edit time and any outstanding write identifier. A successful sync removes the draft. Future client changes must read and migrate older drafts before deleting them, including any pending write. Keep old request formats accepted while existing clients can still send their drafts. Changing PostgreSQL tables alone needs no client migration when the API document shape stays compatible.
 

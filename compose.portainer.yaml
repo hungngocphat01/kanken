@@ -1,6 +1,7 @@
 services:
   kanken:
-    image: "${KANKEN_IMAGE:?Set KANKEN_IMAGE to a published release tag}"
+    build: .
+    pull_policy: build
     restart: unless-stopped
     environment:
       DATABASE_URL: "${DATABASE_URL:?Set the PostgreSQL connection URL}"
