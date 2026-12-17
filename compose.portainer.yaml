@@ -1,5 +1,5 @@
 services:
-  kanken:
+  webserver:
     build: .
     pull_policy: build
     restart: unless-stopped
@@ -10,26 +10,23 @@ services:
       PORT: "3000"
       BODY_SIZE_LIMIT: "16M"
       ADDRESS_HEADER: "CF-Connecting-IP"
+    ports:
+      - "127.0.0.1:${KANKEN_PORT:-3000}:3000"
     networks:
-      - reverse_proxy
       - postgres
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.1
+    network_mode: host
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN for the existing tunnel}"
     restart: unless-stopped
     depends_on:
-      kanken:
+      webserver:
         condition: service_healthy
-    networks:
-      - reverse_proxy
 
 networks:
-  reverse_proxy:
-    external: true
-    name: "${CADDY_NETWORK:?Set the Docker network shared with Caddy}"
   postgres:
     external: true
     name: "${POSTGRES_NETWORK:?Set the Docker network shared with PostgreSQL}"
