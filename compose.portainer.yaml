@@ -13,11 +13,11 @@ services:
     ports:
       - "127.0.0.1:${KANKEN_PORT:-3000}:3000"
     networks:
+      - default
       - postgres
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.1
-    network_mode: host
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN for the existing tunnel}"

@@ -19,30 +19,19 @@ With a host-level proxy, leave Kanken bound to loopback, set `KANKEN_ORIGIN` to 
 
 In a **Docker Standalone** environment, create a stack using **Repository**. Set the repository URL to `https://github.com/hungngocphat01/kanken.git` and the reference to `refs/heads/main`. Configure repository read access if needed. Portainer checks out the source on the deployment server and builds Kanken using the root Dockerfile. Use **Pull and redeploy**, or enable GitOps updates, to rebuild when the repository changes. [Portainer Git stacks](https://docs.portainer.io/user/docker/stacks/add)
 
-## Portainer with Cloudflare Tunnel and Caddy
+## Portainer with Cloudflare Tunnel
 
-Use [compose.portainer.yaml](../compose.portainer.yaml) for Linux Docker Standalone, an existing Caddy container using host networking, and an existing **remotely managed** Cloudflare Tunnel. `cloudflared` reaches Caddy on host loopback, and Caddy forwards to the webserver port published on that same loopback.
+Use [compose.portainer.yaml](../compose.portainer.yaml) for Docker Standalone and an existing **remotely managed** Cloudflare Tunnel. Compose puts `cloudflared` and `webserver` on its generated default network, named `kanken_default` if the stack is named `kanken`. The tunnel reaches the webserver by its service name.
 
 ### 1. Identify the PostgreSQL network and host port
 
 In Portainer, identify the Docker network attached to PostgreSQL and use its exact name as `POSTGRES_NETWORK`. Use a user-defined bridge network so Docker resolves the PostgreSQL container by name or alias. Check the network's **name** in Portainer. Docker's built-in network is named `bridge`, and Docker rejects Compose's service alias on that network. Pick an available host port for Kanken and use it as `KANKEN_PORT`. [Docker bridge networks](https://docs.docker.com/engine/network/drivers/bridge/#differences-between-user-defined-bridges-and-the-default-bridge)
 
-### 2. Add an internal HTTP site to the existing Caddyfile
+### 2. Configure the tunnel route
 
-Replace `kanken.example.com` with your public hostname. Pick an unused port for Caddy's loopback listener, such as `8080`. The example uses `3100` for Kanken's host port. Set the upstream port to the same value as `KANKEN_PORT`. Cloudflare handles public HTTPS, and the explicit HTTP site address keeps this hop free of an automatic HTTPS redirect. Validate and reload the existing Caddy configuration through your normal workflow. [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)
+In Cloudflare, set the published application route for the public hostname to **HTTP** with address `webserver:3000`. Clear any HTTP Host Header override left over from routing through Caddy. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
 
-```caddyfile
-http://kanken.example.com:8080 {
-    bind 127.0.0.1
-    reverse_proxy 127.0.0.1:3100
-}
-```
-
-### 3. Configure the tunnel route
-
-For the tunnel you created, add a published application route for the public hostname. Select **HTTP** as the service type and enter `127.0.0.1:8080` as its address, using the Caddy listener port from step 2. In **Additional application settings → HTTP Settings**, set **HTTP Host Header** to `kanken.example.com` so Caddy matches that site. Save the route. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/), [HTTP Host Header](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#httphostheader)
-
-### 4. Deploy the Portainer stack
+### 3. Deploy the Portainer stack
 
 Use the Git stack settings above and set **Compose path** to `compose.portainer.yaml`. Set these variables in the stack environment:
 
@@ -50,13 +39,13 @@ Use the Git stack settings above and set **Compose path** to `compose.portainer.
 | --- | --- |
 | `DATABASE_URL` | URL to the existing PostgreSQL database, using its DNS alias on `POSTGRES_NETWORK`, its container port, and the required TLS options. |
 | `KANKEN_ORIGIN` | Public HTTPS origin matching the route, such as `https://kanken.example.com`, without a trailing slash. |
-| `KANKEN_PORT` | Host loopback port that Caddy uses as its upstream. Defaults to `3000`. |
+| `KANKEN_PORT` | Published host loopback port for direct access from the Docker host. Defaults to `3000`. The tunnel uses container port `3000`. |
 | `POSTGRES_NETWORK` | Name of the separate Docker network shared by Kanken and PostgreSQL. Attach the existing PostgreSQL container to this network before deploying. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token from the existing tunnel. Keep it in Portainer's stack environment. |
 
-The `webserver` service joins `POSTGRES_NETWORK` and publishes its container port `3000` on host loopback. `cloudflared` uses host networking to reach Caddy. Caddy forwards Cloudflare's `CF-Connecting-IP` header, which Kanken uses for login rate limits. Check that `webserver` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in. After upgrading an existing stack, check for a leftover container from the previous `kanken` service and remove it if Portainer kept it.
+The `webserver` service also joins `POSTGRES_NETWORK` for database access. Check that `webserver` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in. After upgrading an existing stack, check for a leftover container from the previous `kanken` service and remove it if Portainer kept it.
 
-For a 502, check the tunnel's loopback address against Caddy's listener, then verify that Caddy's upstream port matches `KANKEN_PORT` and `webserver` is healthy. For a redirect loop, check the tunnel service type and the explicit `http://` Caddy site in steps 2–3.
+For a 502, verify that the tunnel origin is `http://webserver:3000`, that both services are on the stack's default network, and that `webserver` is healthy.
 
 ## Operator commands
 
