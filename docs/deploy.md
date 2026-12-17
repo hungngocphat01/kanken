@@ -51,12 +51,13 @@ Use the Git stack settings above and set **Compose path** to `compose.portainer.
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | URL to the existing PostgreSQL database, with its TLS options. For a PostgreSQL container on the shared network, use its DNS alias and container port. |
+| `DATABASE_URL` | URL to the existing PostgreSQL database, using its DNS alias on `POSTGRES_NETWORK`, its container port, and the required TLS options. |
 | `KANKEN_ORIGIN` | Public HTTPS origin matching the route, such as `https://kanken.example.com`, without a trailing slash. |
 | `CADDY_NETWORK` | Existing Docker network name from step 1. |
+| `POSTGRES_NETWORK` | Name of the separate Docker network shared by Kanken and PostgreSQL. Attach the existing PostgreSQL container to this network before deploying. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token from the existing tunnel. Keep it in Portainer's stack environment. |
 
-Both services join Caddy's existing network. If PostgreSQL runs in a container on the same Docker host, attach that container to `CADDY_NETWORK` before deploying and use its network alias in `DATABASE_URL`. Caddy forwards Cloudflare's `CF-Connecting-IP` header, which Kanken uses for login rate limits. The stack publishes no host ports. Check that `kanken` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in.
+Kanken and `cloudflared` join `CADDY_NETWORK` for HTTP routing. Kanken also joins `POSTGRES_NETWORK` for database access. Caddy forwards Cloudflare's `CF-Connecting-IP` header, which Kanken uses for login rate limits. The stack publishes no host ports. Check that `kanken` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in.
 
 For a 502, first verify that the tunnel can reach Caddy's alias and port on `CADDY_NETWORK`, then that Caddy can resolve `kanken:3000` and Kanken is healthy. For a redirect loop, check the tunnel service type and the explicit `http://` Caddy site in steps 2–3.
 

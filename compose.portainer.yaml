@@ -12,6 +12,7 @@ services:
       ADDRESS_HEADER: "CF-Connecting-IP"
     networks:
       - reverse_proxy
+      - postgres
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.1
@@ -29,3 +30,6 @@ networks:
   reverse_proxy:
     external: true
     name: "${CADDY_NETWORK:?Set the Docker network shared with Caddy}"
+  postgres:
+    external: true
+    name: "${POSTGRES_NETWORK:?Set the Docker network shared with PostgreSQL}"
