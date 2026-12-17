@@ -5,30 +5,48 @@
   import Eraser from "@lucide/svelte/icons/eraser";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
-  import Scan from "@lucide/svelte/icons/scan";
   import Hand from "@lucide/svelte/icons/hand";
-  import Nib from "./Nib.svelte";
-  import Pad from "./Pad.svelte";
-  import type { Stroke } from "./ink";
+  import Settings2 from "@lucide/svelte/icons/settings-2";
+  import { getLocale } from "./i18n/context.svelte";
+  import IconButton from "./IconButton.svelte";
+  import InkSettings from "./InkSettings.svelte";
+  import DrawGrid from "./DrawGrid.svelte";
+  import type { Snippet } from "svelte";
+  import type { InkTool, Stroke } from "./ink";
 
   let {
     nib = $bindable(),
+    tool = $bindable(),
     character,
     close,
-    smoothing,
+    smoothing = $bindable(),
     fingerEnabled,
     toggle,
   }: {
     nib: number;
+    tool: InkTool;
     character: string;
     close: () => void;
     smoothing: number;
     fingerEnabled: boolean;
     toggle: () => void;
   } = $props();
+  const locale = getLocale();
+  let m = $derived(locale.messages);
+  let f = $derived(locale.format);
+  let heading: HTMLHeadingElement;
   const opacity = [0.42, 0.32, 0.23, 0.15, 0.08, 0.32, 0, 0, 0, 0];
+  const minScale = 0.5;
+  const maxScale = 10;
   const ink: Stroke[][] = opacity.map(() => []);
-  let pads: Pad[] = [];
+  let grid: DrawGrid;
+  let cells = $derived(
+    opacity.map((alpha, i) => ({
+      label: m.sheetCell(i + 1),
+      strokes: ink[i],
+      guide: alpha ? character : undefined,
+    })),
+  );
   let order = $state<number[]>([]);
   let viewport: HTMLDivElement;
   let width = $state(0),
@@ -57,7 +75,7 @@
     panX = 0,
     panY = 0,
   ) {
-    next = Math.max(1, Math.min(10, next));
+    next = Math.max(minScale, Math.min(maxScale, next));
     const ratio = next / scale;
     x = clamp(cx + panX - (cx - x) * ratio, 5 * unit * next, width);
     y = clamp(cy + panY - (cy - y) * ratio, 2 * unit * next, height);
@@ -67,7 +85,7 @@
   const contacts = new Map<number, Point>();
   let moving = false;
   let penDown = false;
-  let nibOpen = $state(false);
+  let settingsAt = $state<"top" | "bottom" | null>(null);
   function position(e: PointerEvent | WheelEvent) {
     const rect = viewport.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -89,7 +107,7 @@
     contacts.set(e.pointerId, position(e));
     if (contacts.size > 1 || !fingerEnabled) {
       moving = true;
-      for (const pad of pads) pad.cancelFinger();
+      grid.cancelFinger();
       for (const id of contacts.keys()) viewport.setPointerCapture(id);
       e.stopPropagation();
     }
@@ -115,6 +133,9 @@
     if (!contacts.size) moving = false;
   }
   onMount(() => {
+    // The result list becomes inert while the sheet fills the viewport.
+    heading.focus({ preventScroll: true });
+
     const observer = new ResizeObserver(() => {
       width = viewport.clientWidth;
       height = viewport.clientHeight;
@@ -128,48 +149,125 @@
         zoom(scale * Math.exp(-e.deltaY * 0.01), point.x, point.y);
       else zoom(scale, 0, 0, -e.deltaX, -e.deltaY);
     }
+    function cancelNativeGesture(e: TouchEvent) {
+      if (e.cancelable) e.preventDefault();
+    }
     viewport.addEventListener("wheel", wheel, { passive: false });
+    viewport.addEventListener("touchstart", cancelNativeGesture, {
+      passive: false,
+    });
+    viewport.addEventListener("touchmove", cancelNativeGesture, {
+      passive: false,
+    });
     return () => {
       observer.disconnect();
       viewport.removeEventListener("wheel", wheel);
+      viewport.removeEventListener("touchstart", cancelNativeGesture);
+      viewport.removeEventListener("touchmove", cancelNativeGesture);
     };
   });
-  function undo() {
-    const i = order.pop();
-    if (i !== undefined) pads[i].undo();
-  }
-  function clear() {
-    pads.forEach((p) => p.clear());
-    order = [];
-  }
 </script>
 
-<section class="paper" aria-label="Luyện chữ">
-  <header>
-    <button aria-label="Quay lại" onclick={close}>
-      <ArrowLeft size={22} />
-    </button>
-    <h1>Luyện chữ <span lang="ja">{character}</span></h1>
-    <button
-      aria-label="Cỡ ngòi bút"
-      aria-expanded={nibOpen}
-      onclick={() => (nibOpen = !nibOpen)}
+{#snippet tools(side: "top" | "bottom")}
+  <div class="worksheet-tools" class:bottom={side === "bottom"}>
+    <div
+      class="tool-bar"
+      role="group"
+      aria-label={side === "top" ? m.sheetTop : m.sheetBottom}
     >
-      <span class="tip" style:width={nib + "px"}></span>
-    </button>
-    <button aria-label="Hoàn tác nét" disabled={!order.length} onclick={undo}>
-      <Undo2 size={20} />
-    </button>
-    <button aria-label="Xóa trang" disabled={!order.length} onclick={clear}>
-      <Eraser size={20} />
-    </button>
+      <IconButton
+        label={m.pens}
+        aria-expanded={settingsAt === side}
+        onclick={() => (settingsAt = settingsAt === side ? null : side)}
+      >
+        <Settings2 size={20} />
+      </IconButton>
+      <IconButton
+        label={m.sheetUndo}
+        disabled={!order.length}
+        onclick={() => grid.undo()}
+      >
+        <Undo2 size={20} />
+      </IconButton>
+      <IconButton
+        label={m.sheetClear}
+        disabled={!order.length}
+        onclick={() => grid.clear()}
+      >
+        <Eraser size={20} />
+      </IconButton>
+      <IconButton
+        label={m.zoomOut}
+        disabled={scale === minScale}
+        onclick={() => zoom(scale / 1.4)}
+      >
+        <ZoomOut size={20} />
+      </IconButton>
+      <button type="button" class="button fit" aria-label={m.fit} onclick={fit}>
+        {f.percent(scale)}
+      </button>
+      <IconButton
+        label={m.zoomIn}
+        disabled={scale === maxScale}
+        onclick={() => zoom(scale * 1.4)}
+      >
+        <ZoomIn size={20} />
+      </IconButton>
+      <button
+        type="button"
+        class="button finger"
+        aria-label={m.finger}
+        aria-pressed={fingerEnabled}
+        onclick={toggle}
+      >
+        <Hand size={19} aria-hidden="true" /><span class="finger-label">
+          {m.finger}
+        </span>
+      </button>
+    </div>
+    {#if settingsAt === side}
+      <section class="panel pen-settings" aria-label={m.pens}>
+        <InkSettings bind:tool bind:smoothing bind:nib />
+      </section>
+    {/if}
+  </div>
+{/snippet}
+
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Escape") close();
+  }}
+/>
+
+<section class="paper" aria-label={m.sheet}>
+  <header>
+    <div class="worksheet-heading">
+      <IconButton label={m.back} onclick={close}>
+        <ArrowLeft size={22} />
+      </IconButton>
+      <h1 tabindex="-1" bind:this={heading}>{m.sheetTitle(character)}</h1>
+    </div>
+    {@render tools("top")}
   </header>
-  {#if nibOpen}<div class="nib"><Nib bind:nib /></div>{/if}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (Focus the sheet to pan with arrow keys.) -->
   <div
     class="viewport"
+    tabindex="0"
+    aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+    onkeydown={(event) => {
+      const delta = {
+        ArrowLeft: [40, 0],
+        ArrowRight: [-40, 0],
+        ArrowUp: [0, 40],
+        ArrowDown: [0, -40],
+      }[event.key];
+      if (!delta) return;
+      event.preventDefault();
+      zoom(scale, 0, 0, delta[0], delta[1]);
+    }}
     bind:this={viewport}
     role="group"
-    aria-label="Giấy luyện viết"
+    aria-label={m.sheetPaper}
     onpointerdowncapture={down}
     onpointermovecapture={move}
     onpointerupcapture={up}
@@ -180,116 +278,98 @@
       style:--pad={cell + "px"}
       style:transform={"translate(" + x + "px," + y + "px)"}
     >
-      {#each opacity as alpha, i}
-        <div class="cell" style:--guide-opacity={alpha}>
-          <Pad
-            paper
-            {nib}
-            bind:this={pads[i]}
-            strokes={ink[i]}
-            {smoothing}
-            guide={alpha ? character : undefined}
-            locked={false}
-            {fingerEnabled}
-            label={"Ô luyện " + (i + 1)}
-            changed={() => order.push(i)}
-          />
+      {#snippet worksheetCell(i: number, pad: Snippet)}
+        <div class="cell" style:--guide-opacity={opacity[i]}>
+          {@render pad()}
         </div>
-      {/each}
+      {/snippet}
+      <DrawGrid
+        bind:this={grid}
+        bind:order
+        cell={worksheetCell}
+        {cells}
+        {tool}
+        {nib}
+        {smoothing}
+        {fingerEnabled}
+        paper
+      />
     </div>
   </div>
   <footer>
-    <button
-      aria-label="Thu nhỏ"
-      disabled={scale === 1}
-      onclick={() => zoom(scale / 1.4)}
-    >
-      <ZoomOut size={20} />
-    </button>
-    <button aria-label="Vừa trang" onclick={fit}>
-      <Scan size={17} />{Math.round(scale * 100)}%
-    </button>
-    <button
-      aria-label="Phóng to"
-      disabled={scale === 10}
-      onclick={() => zoom(scale * 1.4)}
-    >
-      <ZoomIn size={20} />
-    </button>
-    <button aria-pressed={fingerEnabled} onclick={toggle}>
-      <Hand size={17} />Dùng ngón tay
-    </button>
+    {@render tools("bottom")}
   </footer>
 </section>
 
 <style>
-  .tip {
-    border-radius: 50%;
-    background: currentColor;
-    aspect-ratio: 1;
-  }
-  .nib {
-    position: absolute;
-    z-index: 2;
-    top: calc(60px + env(safe-area-inset-top));
-    right: 12px;
-    background: #fcfaf5;
-    padding: 3px 16px 8px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    width: 220px;
-  }
   .paper {
     position: fixed;
     inset: 0;
+    z-index: 5;
     background: white;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+    overscroll-behavior: contain;
   }
   header,
   footer {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 8px max(10px, env(safe-area-inset-left));
-    background: #fcfaf5;
+    padding: 5px max(4px, env(safe-area-inset-left), env(safe-area-inset-right));
+    background: var(--background);
   }
   header {
-    padding-top: max(8px, env(safe-area-inset-top));
+    padding-top: max(5px, env(safe-area-inset-top));
     border-bottom: 1px solid var(--line);
   }
   footer {
-    justify-content: center;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
   }
-  h1 {
-    font-size: 17px;
-    margin: 0 auto 0 6px;
+  .worksheet-heading {
+    width: min(100%, 42rem);
+    margin-inline: auto;
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  .worksheet-heading h1 {
+    font-size: 1.06rem;
     letter-spacing: 0;
   }
-  h1 span {
-    font-size: 30px;
+  .worksheet-tools {
+    position: relative;
+    display: grid;
+    justify-items: center;
   }
-  button {
+  .worksheet-tools .tool-bar {
+    display: flex;
+    gap: 0;
+    align-items: center;
+    max-width: 100%;
+  }
+  .fit,
+  .finger {
     min-width: 44px;
-    font-size: 14px;
-    font-variant-numeric: tabular-nums;
-    border-radius: 10px;
+    padding-inline: 5px;
   }
-  footer button:last-child {
-    padding: 0 10px;
-    margin-left: 14px;
+  .finger-label {
+    padding-inline-end: 5px;
   }
-  button[aria-pressed="true"] {
-    background: #fae7df;
-    color: var(--red);
+  .pen-settings {
+    position: absolute;
+    z-index: 2;
+    top: calc(100% + 8px);
+    width: min(240px, 100%);
+    padding: 12px;
+    display: grid;
+    gap: 6px;
+    box-shadow: var(--shadow);
+  }
+  .bottom .pen-settings {
+    top: auto;
+    bottom: calc(100% + 8px);
   }
   .viewport {
     overflow: hidden;
@@ -298,33 +378,27 @@
   }
   .grid {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0 auto auto 0;
     display: grid;
     grid-template-columns: repeat(5, var(--pad));
-    outline: 1px solid #bbb;
+    outline: 1px solid var(--line-strong);
   }
   .cell {
     width: var(--pad);
     height: var(--pad);
-    position: relative;
   }
-  .cell:after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 1px solid #ced2d4;
-    pointer-events: none;
+  .cell :global(.square) {
+    border: 1px solid var(--guide-line);
   }
-  @media (max-width: 380px) {
-    footer {
-      gap: 0;
-      padding-inline: 2px;
+  @media (max-width: 460px) {
+    .finger-label {
+      display: none;
     }
-    footer button:last-child {
-      margin-left: 2px;
-      padding: 0 4px;
-      font-size: 13px;
+    .worksheet-tools .tool-bar {
+      border: 0;
+    }
+    .fit {
+      padding-inline: 1px;
     }
   }
 </style>

@@ -1,6 +1,12 @@
+import { getStroke, type StrokeOptions } from "perfect-freehand";
+
+export const INK_TOOLS = ["pen", "brush", "pencil"] as const;
+export type InkTool = (typeof INK_TOOLS)[number];
+
 export type Stroke = {
   points: [number, number, number, number][];
   pen: boolean;
+  tool: InkTool;
 };
 
 type Point = Stroke["points"][number];
@@ -63,4 +69,123 @@ export function smoothTips(points: Point[], amount: number, finished: boolean) {
   adjust(1);
   if (finished) adjust(-1);
   return result;
+}
+
+const inkColor = "#172d39";
+const graphiteColor = "#303239";
+const graphitePatterns = new WeakMap<Document, CanvasPattern>();
+
+function graphitePattern(ctx: CanvasRenderingContext2D) {
+  const doc = ctx.canvas.ownerDocument;
+  let pattern = graphitePatterns.get(doc);
+  if (pattern) return pattern;
+  const tile = doc.createElement("canvas");
+  tile.width = tile.height = 64;
+  const grain = tile.getContext("2d")!;
+  const image = grain.createImageData(tile.width, tile.height);
+  let seed = 50431;
+  for (let i = 0; i < image.data.length; i += 4) {
+    // Fixed seed and canvas-local coordinates keep the grain stationary.
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const tone = seed >>> 24;
+    image.data[i] = 48;
+    image.data[i + 1] = 50;
+    image.data[i + 2] = 57;
+    image.data[i + 3] = tone < 60 ? tone : 120 + (tone >> 1);
+  }
+  grain.putImageData(image, 0, 0);
+  pattern = ctx.createPattern(tile, "repeat") ?? undefined;
+  if (pattern) graphitePatterns.set(doc, pattern);
+  return pattern;
+}
+
+function strokeOptions(
+  stroke: Stroke,
+  amount: number,
+  size: number,
+  finished: boolean,
+): StrokeOptions {
+  const options: StrokeOptions = {
+    size,
+    thinning: 0.36,
+    smoothing: amount / 100,
+    streamline: 0.1,
+    simulatePressure: !stroke.pen,
+    // Let the live tip reach the latest sample even when smoothing.
+    last: true,
+  };
+  switch (stroke.tool) {
+    case "brush": {
+      const tip = stroke.points[0];
+      const canTaper =
+        tip &&
+        stroke.points.some(
+          ([x, y]) => Math.hypot(x - tip[0], y - tip[1]) >= size * 2,
+        );
+      return {
+        ...options,
+        size: size * 1.3,
+        thinning: 0.78,
+        streamline: 0.15,
+        smoothing: Math.min(1, amount * 0.012),
+        start: canTaper ? { taper: size * 0.8 } : undefined,
+        end: canTaper && finished ? { taper: size * 1.8 } : undefined,
+      };
+    }
+    case "pencil":
+      return {
+        ...options,
+        size: size * 0.67,
+        thinning: 0.24,
+        streamline: 0.06,
+        smoothing: amount * 0.0075,
+      };
+    case "pen":
+      return options;
+  }
+}
+
+export function drawStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+  amount: number,
+  size: number,
+  finished: boolean,
+) {
+  const tipAmount =
+    stroke.tool === "brush"
+      ? Math.min(100, amount * 1.1)
+      : stroke.tool === "pencil"
+        ? amount * 0.65
+        : amount;
+  const samples = smoothTips(stroke.points, tipAmount, finished);
+  const path = getStroke(
+    samples,
+    strokeOptions(stroke, amount, size, finished),
+  );
+  if (!path.length) return;
+  const [firstX, firstY] = path[0];
+  const [lastX, lastY] = path[path.length - 1];
+  ctx.beginPath();
+  ctx.moveTo((firstX + lastX) / 2, (firstY + lastY) / 2);
+  for (let i = 0; i < path.length; i++) {
+    const [x, y] = path[i];
+    const [nx, ny] = path[(i + 1) % path.length];
+    ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+  }
+  if (stroke.tool === "pencil") {
+    // Use the early contact pressure for opacity. Continuing the stroke
+    // changes the width under the current tip without recoloring its tail.
+    const pressure = stroke.pen
+      ? (stroke.points[1] ?? stroke.points[0])[2]
+      : 0.5;
+    ctx.save();
+    ctx.fillStyle = graphitePattern(ctx) ?? graphiteColor;
+    ctx.globalAlpha *= 0.55 + pressure * 0.4;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  ctx.fillStyle = inkColor;
+  ctx.fill();
 }

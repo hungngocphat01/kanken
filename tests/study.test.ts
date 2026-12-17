@@ -1,10 +1,10 @@
+import { locales, timeLeft } from "../src/lib/i18n/index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   makeIndex,
   addExtra,
-  timeLeft,
   begin,
   plan,
   restore,
@@ -106,7 +106,16 @@ test("today-only increases add up, expire at local midnight and leave the base s
   assert.equal(plan(index, p, now).counts.new, 12);
   assert.equal(plan(index, p, new Date(2026, 11, 17, 0, 0)).counts.new, 5);
   assert.throws(() => addExtra(initial, -1, now));
-  assert.equal(timeLeft(new Date(+now + 90 * 60000), now), "1 giờ 30 phút");
-  assert.equal(timeLeft(new Date(+now + 180000), now), "3 phút");
-  assert.equal(timeLeft(new Date(+now + 86400000), now), "24 giờ");
+  assert.equal(
+    timeLeft(new Date(+now + 90 * 60000), now, locales.vi.messages),
+    "1 giờ 30 phút",
+  );
+  assert.equal(
+    timeLeft(new Date(+now + 180000), now, locales.vi.messages),
+    "3 phút",
+  );
+  assert.equal(
+    timeLeft(new Date(+now + 86400000), now, locales.vi.messages),
+    "24 giờ",
+  );
 });

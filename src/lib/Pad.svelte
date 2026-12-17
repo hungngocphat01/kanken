@@ -1,10 +1,10 @@
 <script lang="ts">
   import Glyph from "./Glyph.svelte";
   import { onMount } from "svelte";
-  import { smoothTips, type Stroke } from "./ink";
-  import { getStroke } from "perfect-freehand";
+  import { drawStroke, type InkTool, type Stroke } from "./ink";
   let {
     nib,
+    tool,
     smoothing,
     guide,
     paper = false,
@@ -13,8 +13,10 @@
     fingerEnabled,
     changed,
     label,
+    description,
   }: {
     nib: number;
+    tool: InkTool;
     smoothing: number;
     guide?: string;
     paper?: boolean;
@@ -23,7 +25,9 @@
     fingerEnabled: boolean;
     changed: () => void;
     label: string;
+    description?: string;
   } = $props();
+  const descriptionId = $props.id();
   let surface: HTMLDivElement, base: HTMLCanvasElement, live: HTMLCanvasElement;
   let active: Stroke | undefined,
     pointer = -1,
@@ -39,29 +43,7 @@
     amount = smoothing,
     size = nib,
   ) {
-    const ctx = canvas.getContext("2d")!;
-    const samples = smoothTips(stroke.points, amount, canvas === base);
-    const path = getStroke(samples, {
-      size,
-      thinning: 0.36,
-      smoothing: amount / 100,
-      streamline: 0.1,
-      simulatePressure: !stroke.pen,
-      // Let the live tip reach the latest sample even when smoothing.
-      last: true,
-    });
-    ctx.fillStyle = "#172d39";
-    ctx.beginPath();
-    if (!path.length) return;
-    const [firstX, firstY] = path[0];
-    const [lastX, lastY] = path[path.length - 1];
-    ctx.moveTo((firstX + lastX) / 2, (firstY + lastY) / 2);
-    for (let i = 0; i < path.length; i++) {
-      const [x, y] = path[i];
-      const [nx, ny] = path[(i + 1) % path.length];
-      ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
-    }
-    ctx.fill();
+    drawStroke(canvas.getContext("2d")!, stroke, amount, size, canvas === base);
   }
   function replay(amount = smoothing, size = nib) {
     erase(base);
@@ -102,10 +84,10 @@
       "touchcancel",
     ] as const;
     for (const name of events)
-      surface.addEventListener(name, pencil, { passive: false });
+      surface.addEventListener(name, touchInput, { passive: false });
     resize();
     return () => {
-      for (const name of events) surface.removeEventListener(name, pencil);
+      for (const name of events) surface.removeEventListener(name, touchInput);
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
@@ -134,7 +116,7 @@
       cancel();
     }
     box = surface.getBoundingClientRect();
-    active = { points: [], pen };
+    active = { points: [], pen, tool };
   }
   function paint() {
     if (!frame)
@@ -196,10 +178,17 @@
     if (pointer === e.pointerId) cancel();
   }
 
-  // Safari can identify a Pencil independently of PointerEvent.pointerType.
-  // Once identified, use one touch stream through lift, ignoring duplicate pointers.
-  function pencil(e: TouchEvent) {
+  function touchInput(e: TouchEvent) {
     if (locked) return;
+    // Cancel Safari's selection gesture before it takes over the study pad.
+    if (
+      !paper &&
+      e.cancelable &&
+      (e.type === "touchstart" || e.type === "touchmove")
+    )
+      e.preventDefault();
+    // Safari can identify a Pencil independently of PointerEvent.pointerType.
+    // Once identified, use one touch stream through lift, ignoring duplicate pointers.
     for (const t of e.changedTouches) {
       if (e.type === "touchstart") {
         if ((t as Touch & { touchType?: string }).touchType !== "stylus")
@@ -243,12 +232,14 @@
   bind:this={surface}
   role="img"
   aria-label={label}
+  aria-describedby={description ? descriptionId : undefined}
   onpointerdown={start}
   onpointermove={move}
   onpointerup={end}
   onpointercancel={abort}
   onlostpointercapture={abort}
 >
+  {#if description}<span id={descriptionId} hidden>{description}</span>{/if}
   {#if guide}<span class="guide"><Glyph character={guide} /></span>{/if}
   <canvas bind:this={base}></canvas><canvas bind:this={live}></canvas>
 </div>

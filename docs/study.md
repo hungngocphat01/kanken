@@ -37,6 +37,6 @@ Keep a per-learner history of word attempts and their character outcomes. Use it
 
 ## Which kanji appear?
 
-Only elementary grades 1–6 are eligible. Ask about lower-level revision during setup. For example, a learner starting at grade 6 can revisit grade 1 characters. Even the first encounter begins with a recall attempt.
+Only elementary grades 1–6 are eligible. During setup, offer first-session revision of grade 1 for starting grade 2, grade 2 for grade 3, grade 3 for grade 4, grades 3–4 for grade 5 and grades 4–5 for grade 6. Even the first encounter begins with a recall attempt.
 
 The selected school grade sets the starting position. Lower-level revision changes initial sampling. Over time the full elementary index is eligible. Move some new slots toward bands where the learner struggles while preserving forward progress and the fixed budget. See [new-card selection](selection.md). FSRS handles individual review intervals.

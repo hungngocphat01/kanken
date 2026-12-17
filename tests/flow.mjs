@@ -1,3 +1,4 @@
+import { fixture, login, openApp, progress } from "./browser-account.mjs";
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
 const browser = await webkit.launch();
@@ -6,19 +7,27 @@ try {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
   });
+  let account = await login(page);
   page.setDefaultTimeout(4500);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
   const click = (name) => button(name).click();
   const open = async () => {
-    await page.goto("http://localhost:5173/", { waitUntil: "networkidle" });
+    await openApp(page);
   };
-  const profile = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem("kanken.v1.1")));
+  const profile = () => progress(page, account);
   await open();
   await page.getByText("Lớp 6").click();
   await click("Tiếp tục");
+  assert.ok(
+    await page
+      .getByRole("checkbox", {
+        name: "Ôn chữ lớp 4 và 5 trong buổi đầu",
+        exact: true,
+      })
+      .isChecked(),
+  );
   await click("5");
   await click("Bắt đầu luyện viết");
   await button("Xem đáp án").waitFor();
@@ -127,37 +136,47 @@ try {
   await click("Quay lại chữ trước");
   await click("Quay lại chữ trước");
   await click("Tạm dừng");
-  await click("Hồ sơ 1");
-  await click("Hồ sơ 2");
-  await page.getByText("Bắt đầu từ lớp nào?").waitFor();
   assert.equal((await profile()).events.length, 5);
-  assert.equal(
-    await page.evaluate(() => localStorage.getItem("kanken.v1.2")),
-    null,
-  );
-  console.log(
-    "Phone setup, tap, undo, stroke, comparison, resume, results and profile separation passed",
-  );
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await page.evaluate(() => {
-    const p = {
-      settings: { grade: 1, budget: 5, revisit: false, mode: "compound" },
-      session: 0,
-      queue: [],
-      events: ["学", "校"].map((id) => ({
-        ids: [id],
-        word: "",
-        session: 0,
-        at: Date.now() - 86400000,
-        answers: [true],
-      })),
-    };
-    localStorage.setItem("kanken.v1.2", JSON.stringify(p));
-  });
+  await click("Đăng xuất");
+  await page.getByRole("heading", { name: "Đăng nhập" }).waitFor();
+  const guest = await login(page);
   await open();
+  await page.getByText("Bắt đầu từ lớp nào?").waitFor();
+  assert.equal(await progress(page, guest), null);
+  console.log("Phone study and account isolation passed");
+  account = await fixture({
+    settings: { grade: 1, budget: 5, revisit: false, mode: "compound" },
+    session: 0,
+    queue: [],
+    events: ["学", "校"].map((id) => ({
+      ids: [id],
+      word: "",
+      session: 0,
+      at: Date.now() - 86400000,
+      answers: [true],
+    })),
+  });
+  await login(page, account);
+  await open();
+  await page.setViewportSize({ width: 402, height: 690 });
   await click("Bắt đầu luyện viết");
+  // Let the initial tool labels close before checking the normal layout.
+  await page.waitForFunction(() => !document.querySelector(".rail.showLabels"));
+  const firstCell = page.getByRole("img", { name: "Ô viết 1", exact: true });
+  const secondCell = page.getByRole("img", { name: "Ô viết 2", exact: true });
+  const recallWidth = (await firstCell.boundingBox()).width;
   await click("Xem đáp án");
   await page.getByText("学", { exact: true }).waitFor();
+  const revealedWidth = (await firstCell.boundingBox()).width;
+  assert.ok(revealedWidth > recallWidth * 1.8);
+  const rating = await button("Nhớ").boundingBox();
+  assert.ok(rating.y + rating.height <= 690);
+  await click("Không nhớ");
+  assert.equal((await firstCell.boundingBox()).width, revealedWidth);
+  await click("Quay lại chữ trước");
+  assert.equal((await firstCell.boundingBox()).width, revealedWidth);
+  assert.ok(await secondCell.isHidden());
+  await page.setViewportSize({ width: 820, height: 1180 });
   await click("Nhớ");
   await page.getByText("校", { exact: true }).waitFor();
   await click("Quay lại chữ trước");
@@ -170,13 +189,7 @@ try {
   await click("Không nhớ");
   await click("Tiếp tục");
   await page.getByText("Bạn nhớ 1/2 chữ").waitFor();
-  assert.deepEqual(
-    await page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("kanken.v1.2")).events.at(-1).answers,
-    ),
-    [true, false],
-  );
+  assert.deepEqual((await profile()).events.at(-1).answers, [true, false]);
   assert.deepEqual(errors, []);
   console.log("Tablet compound grading passed");
 } finally {

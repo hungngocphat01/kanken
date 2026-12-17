@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { eligible, targets, type Word } from "./index.ts";
 import { load, weights, type Ranked, type Compound } from "./rank.ts";
-import { catalog, grade, learner, retrieve, weakness } from "../src/lib/retrieve.ts";
+import {
+  catalog,
+  grade,
+  learner,
+  retrieve,
+  weakness,
+} from "../src/lib/retrieve.ts";
 
 const r = load<Ranked>("ranking-0.75-01");
 const known = new Set(r.map((c) => c.id));
@@ -96,6 +102,81 @@ test("compound session can introduce a single compatible character", () => {
   });
   assert.equal(plan.counts.new, 1);
   assert.equal(plan.exercises[0].word, "学校");
+});
+test("first-session revision selects only the designated lower grades", () => {
+  const rows = [1, 2, 3, 4, 5, 6].flatMap((grade) => [
+    { id: String(grade), grade, band: 1 },
+    { id: grade + "b", grade, band: 2 },
+  ]);
+  const index = catalog(
+    rows.sort((a, b) => a.band - b.band),
+    [],
+  );
+  const expected = [[], [1], [2], [3], [3, 4], [4, 5]];
+  const revision = (plan: ReturnType<typeof retrieve>) => [
+    ...new Set(
+      Object.entries(plan.selected)
+        .filter(([, origin]) => origin === "revision")
+        .map(([id]) => Number(id[0])),
+    ),
+  ];
+  for (const [i, grades] of expected.entries()) {
+    const options = {
+      ...opt,
+      grade: i + 1,
+      budget: 4,
+      session: 0,
+      revisit: true,
+    };
+    const plan = retrieve(index, learner(), now, options);
+    assert.deepEqual(revision(plan), grades);
+    for (const id of Object.keys(plan.selected)) {
+      const grade = Number(id[0]);
+      assert.ok(grade >= options.grade || grades.includes(grade));
+    }
+    assert.deepEqual(
+      revision(retrieve(index, learner(), now, { ...options, session: 1 })),
+      [],
+    );
+    assert.deepEqual(
+      revision(retrieve(index, learner(), now, { ...options, revisit: false })),
+      [],
+    );
+  }
+});
+test("compound substitution uses the same first-session revision grades", () => {
+  const rows = [
+    { id: "学", grade: 1, band: 1 },
+    { id: "種", grade: 4, band: 1 },
+    { id: "舎", grade: 5, band: 1 },
+    { id: "校", grade: 1, band: 4 },
+    { id: "権", grade: 6, band: 4 },
+  ];
+  const words = ["学校", "校舎"].map((word, i) => ({
+    word,
+    chars: [...word],
+    frequency: i + 1,
+    geometric: 2 - i,
+    reading: "",
+    meaning: "",
+  }));
+  const user = learner();
+  grade(user, -1, before, "", ["校"], [true]);
+  // Make the excluded word tempting for a revision slot and a forward slot.
+  for (const band of [1, 4]) {
+    rows[0].band = band;
+    const plan = retrieve(catalog(rows, words), user, now, {
+      ...opt,
+      budget: 2,
+      session: 0,
+      revisit: true,
+    });
+    assert.equal(plan.exercises[0].word, "校舎");
+    assert.equal(plan.selected["舎"], "revision");
+    assert.equal(plan.selected["権"], "forward");
+    assert.equal(plan.counts.new, 2);
+    assert.equal(plan.counts.reviews, 1);
+  }
 });
 test("compound leftovers stay due and mixed mode covers them exactly once", () => {
   const user = learner();

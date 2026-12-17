@@ -6,30 +6,22 @@ Use **SvelteKit with TypeScript**, plain CSS and a single [Node deployment](http
 
 Host the Node app behind HTTPS on the NAS and use its existing PostgreSQL instance. Separate shared dictionary tables from private learner tables. Reuse the Node.js TypeScript importer from the temporary dataset to populate the validated production schema. Publish versioned JSON chunks from the validated dataset for local lookup. Use system Japanese fonts with lang="ja" and check glyph forms on both Apple devices.
 
-## Local speed on iOS
+## Account and storage
 
-Support Safari and Home Screen launch on iPhone and iPad. A [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) caches the generic app shell, hashed assets and icons. Exclude authenticated HTML, session endpoints and private responses from the shared HTTP cache. Use IndexedDB for indexed dictionary records, the active queue and account-specific state.
+Deploy the Node adapter and use the shared PostgreSQL server through the configured connection URL. Keep the application tables in the `kanken` schema. Follow the [Portainer and migration runbook](deploy.md).
 
-Render the first batch before downloading the full dictionary. Fetch a version manifest and populate local search indexes in the background. Validate chunk completeness before switching the active version. Keep the last usable version if an update fails. During warm use, resolve prompts, answers and common lookups locally.
+Operators provision accounts by username. Passwords are hashed with Argon2id. Login creates an opaque 30-day session whose token hash lives in PostgreSQL. The cookie is HttpOnly and Secure on HTTPS. Every progress request verifies the session and the account ID from the loaded page. This catches a stale tab after the browser changes accounts.
 
-Request persistent storage where supported. Treat it as best effort under [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/). Rebuild a missing cache from the NAS after authentication. Keep the origin stable across devices and launches. Each installation warms its own cache.
+## Progress and synchronization
 
-## Account boundary
+Store settings, the active queue, partial grades and study events in one JSONB document per account. A primary-key lookup reads the whole document. A revision check atomically replaces it. The browser reuses the same retrieval and FSRS replay code for immediate feedback. This layout suits the first two users and their modest histories. Measure snapshot size and replay time before scaling.
 
-An operator creates accounts manually through a local command calling the same validation and password hashing service as password changes. Provide sign-in, sign-out and password change. Omit public signup. Store password hashes using Argon2id. Use opaque server sessions with secure HttpOnly SameSite cookies over HTTPS. Validate submitted fields and session ownership on the server for every write. Derive the learner from the session. Scope settings, queue, history and progress queries to that learner. Clear private client state at sign-out.
+Each local edit commits the account's draft to browser storage before the screen advances. A write carries a unique ID and the base revision. Repeating the last acknowledged write ID is safe if the response was lost. A revision mismatch shows both timestamps. Users can take the server copy or send their local copy against the displayed server revision. If the server changes again meanwhile, the app asks again.
 
-## Download, grade and sync
+Sync uses an indeterminate bar while a request is active. The app distinguishes authentication, network, persistence, request validation and server errors. Sign-out waits for pending progress. Use one active tab per account on each browser. Device preferences remain local.
 
-Use [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) for intervals only. Share the same pinned library, parameters and scheduling function across client and server. Start with default parameters and deterministic scheduling. Persist full card state per learner and character, a revision and a review log. Store timestamps in UTC.
-
-1. Start a session online. Download its ordered cards, prompts, references, word details, scheduler states, revisions and scheduling configuration. Mark the session available offline only after all required data and the shell are cached. Resume from IndexedDB after closing and reopening offline. Starting another session requires connectivity.
-2. Group character events under one attempt ID. For word practice include the word identity and save the whole attempt atomically on device. On grading, use one IndexedDB transaction to save a unique event ID, account, session, character, prior revision, rating and review time together with the updated local card and cursor. Advance after local commit. If writing fails, keep the attempt visible and allow retry.
-3. Show the number of unsynced ratings, including after finishing. Flush in order on launch, foreground, reconnect and manual retry. If authentication expires, require the same account to sign in before upload. Block sign-out with pending events until synced. Keep private caches isolated by account.
-4. On the NAS, authenticate and validate session membership, rating, timestamp and revision. Within one PostgreSQL transaction lock the learner's affected cards in stable order and apply the attempt atomically, check for a previously applied event ID before checking revision, replay the interval calculation at review time and commit the log and state together. Enforce a unique event ID per learner. A lost response can be retried safely.
-5. Remove acknowledged events locally. For a conflicting review from another device, preserve the event and flag it for resolution. The proposed first version lets the learner explicitly accept the server schedule and discard the conflicting local change. Never overwrite newer progress silently.
-
-Offline completion depends on local storage until sync. A device clearing site data can lose unsynced ratings. Show pending status until the NAS acknowledges them.
+An open session can finish offline with its loaded catalog. The next online launch can recover a pending draft for the same account. A service worker and offline cold launch remain future work.
 
 ## Performance checks
 
-Measure cold sign-in to usable review, reveal latency and long frames while writing on both devices. Reveal should work from the loaded card. Inspect the network trace for dictionary downloads and per-stroke requests. Check that changing cards releases the previous canvas buffers.
+Measure cold sign-in, reveal latency and long frames while writing on both Apple devices. Record snapshot size and upload cost as histories grow.

@@ -1,3 +1,4 @@
+import { login, openApp } from "./browser-account.mjs";
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
 
@@ -7,9 +8,9 @@ try {
     viewport: { width: 820, height: 1180 },
     hasTouch: true,
   });
+  await login(page);
   page.setDefaultTimeout(5000);
-  const open = () =>
-    page.goto("http://localhost:5173/", { waitUntil: "networkidle" });
+  const open = () => openApp(page);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const click = (name) => button(name).click();
   const labels = () =>
@@ -50,6 +51,9 @@ try {
   assert.equal(await labels(), "none");
   await click("Dùng ngón tay");
   await click("Cài đặt bút");
+  const inkTool = page.getByRole("combobox", { name: "Loại bút" });
+  assert.equal(await inkTool.inputValue(), "pen");
+  await inkTool.selectOption("brush");
   const box = await pad.boundingBox();
   const panel = await page
     .getByRole("region", { name: "Cài đặt bút" })
@@ -80,6 +84,7 @@ try {
   await open();
   await click("Tiếp tục");
   await click("Cài đặt bút");
+  assert.equal(await inkTool.inputValue(), "brush");
   assert.equal(await slider("Độ mượt").inputValue(), "90");
   assert.equal(await slider("Kích thước ô").inputValue(), "65");
   for (let i = 0; i < 4; i++) await click("Để buổi sau");

@@ -1,5 +1,8 @@
 .DS_Store
-dicts/
+dicts/*
+!dicts/*.zip
+# The importer uses JMdict as its only word dictionary.
+dicts/*研究社*.zip
 node_modules/
 .svelte-kit/
 build/

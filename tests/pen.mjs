@@ -1,3 +1,4 @@
+import { login, openApp } from "./browser-account.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -6,7 +7,8 @@ try {
     hasTouch: true,
     viewport: { width: 820, height: 1180 },
   });
-  await page.goto("http://localhost:5173/", { waitUntil: "networkidle" });
+  await login(page);
+  await openApp(page);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Tiếp tục");
@@ -14,10 +16,10 @@ try {
   const pad = page.getByRole("img", { name: "Ô viết 1" });
   const { x, y } = await pad.boundingBox();
   const input = await page.context().newCDPSession(page);
-  const touch = (type) =>
+  const touch = (type, dx = 50, dy = 50) =>
     input.send("Input.dispatchTouchEvent", {
       type,
-      touchPoints: type === "touchStart" ? [{ x: x + 50, y: y + 50 }] : [],
+      touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y: y + dy }],
     });
   const pen = (type, offset) =>
     input.send("Input.dispatchMouseEvent", {
@@ -49,6 +51,24 @@ try {
         [px, py],
       );
   await click("Dùng ngón tay");
+  const nativeTouch = () =>
+    pad.evaluate((el) =>
+      ["touchstart", "touchmove"].map((type) =>
+        el.dispatchEvent(
+          new TouchEvent(type, { bubbles: true, cancelable: true }),
+        ),
+      ),
+    );
+  assert.deepEqual(await nativeTouch(), [false, false]);
+  await touch("touchStart");
+  await touch("touchMove", 130, 50);
+  await touch("touchMove", 180, 50);
+  await touch("touchEnd");
+  assert.ok(
+    await hasInk(100, 50),
+    "Finger drag should leave ink on the study pad",
+  );
+  await click("Hoàn tác");
   await touch("touchStart");
   await stroke();
   await touch("touchEnd");
@@ -104,7 +124,15 @@ try {
     await hasInk(160, 150),
     "Stylus touch should work independently of pointer type",
   );
-  console.log("Pen priority, missed down recovery and stylus touch passed");
+  await click("Xem đáp án");
+  assert.deepEqual(
+    await nativeTouch(),
+    [true, true],
+    "Locked pad allows native touch",
+  );
+  console.log(
+    "Finger drag, pen priority, missed down recovery and stylus touch passed",
+  );
 } finally {
   await browser.close();
 }

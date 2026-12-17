@@ -2,7 +2,7 @@
 
 Kanken helps Vietnamese learners who can read Japanese recall how to write kanji. The first two users each practice on an iPad with Apple Pencil and an iPhone with a finger. Each has an independent schedule.
 
-**Start with the [development roadmap and handoff](handoff.md).** The [frontend prototype](app.md) now takes priority. Production storage and synchronization follow.
+**Start with the [development roadmap and handoff](handoff.md).** The [frontend refinement](app.md#frontend-refinement) now takes priority. See [NAS deployment](deploy.md) for the account and sync release.
 
 | Question | Read |
 | --- | --- |
@@ -10,6 +10,7 @@ Kanken helps Vietnamese learners who can read Japanese recall how to write kanji
 | What does the prototype measure? | [Core prototype scope](prototype.md) |
 | What does the learner see, from sign-in to grading? | [User stories and screens](study.md) |
 | How should writing feel on each device? | [Writing pad and device checks](ink.md) |
+| How do I deploy or update the NAS stack? | [Portainer, Caddy and migrations](deploy.md) |
 | What runs locally and what runs on the NAS? | [Architecture and sync](architecture.md) |
 | How do word frequencies and writing recall shape the queue? | [New-card selection](selection.md) |
 | How do the Yomitan archives become searchable entries? | [Dictionary build](dictionary.md) |

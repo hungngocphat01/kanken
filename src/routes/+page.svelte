@@ -3,36 +3,50 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Check from "@lucide/svelte/icons/check";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
-  import UserRound from "@lucide/svelte/icons/user-round";
   import X from "@lucide/svelte/icons/x";
-  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Plus from "@lucide/svelte/icons/plus";
   import Clock3 from "@lucide/svelte/icons/clock-3";
-  import "@fontsource-variable/inter/index.css";
-  import "./style.css";
+  import AppBar from "$lib/AppBar.svelte";
+  import Brand from "$lib/Brand.svelte";
+  import IconButton from "$lib/IconButton.svelte";
+  import Dialog from "$lib/Dialog.svelte";
+  import { getLocale } from "$lib/i18n/context.svelte";
+  import { timeLeft } from "$lib/i18n";
+  import PencilLine from "@lucide/svelte/icons/pencil-line";
   import { Attempt } from "$lib/attempt.svelte";
   import Info from "@lucide/svelte/icons/info";
   import Worksheet from "$lib/Worksheet.svelte";
   import PenLine from "@lucide/svelte/icons/pen-line";
   import Practice from "$lib/Practice.svelte";
+  import { INK_TOOLS, type InkTool } from "$lib/ink";
   import {
     makeIndex,
     addExtra,
-    timeLeft,
     type Answer,
     begin,
     plan,
-    profileKey,
     submit,
     reopen,
     type Index,
     type Progress,
     type Settings,
   } from "$lib/study";
-  import type { Mode } from "$lib/retrieve";
+  import { revisionGrades, type Mode } from "$lib/retrieve";
+  import {
+    connectProgress,
+    type Snapshot,
+    type SyncStatus,
+    type SyncError,
+  } from "$lib/snapshot";
+  import type { PageData } from "./$types";
+  let { data }: { data: PageData } = $props();
+  let sync: ReturnType<typeof connectProgress>;
+  let syncStatus = $state<SyncStatus>("synced");
+  let conflict = $state<{ localAt: string; cloud: Snapshot }>();
+  let syncError = $state<SyncError>("server");
+  let exiting = $state(false);
   type Page = "grade" | "goal" | "home" | "practice" | "done";
   const samples = [
     "山 川 日",
@@ -42,11 +56,15 @@
     "経 質 識",
     "権 論 優",
   ];
-  const modes: Record<Mode, string> = {
-    mixed: "Kết hợp",
-    individual: "Từng chữ",
-    compound: "Từ ghép",
-  };
+  const locale = getLocale();
+  let dateTime = $derived(
+    new Intl.DateTimeFormat(locale.language, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }),
+  );
+  let m = $derived(locale.messages);
+  let f = $derived(locale.format);
   const defaults: Settings = {
     grade: 1,
     revisit: true,
@@ -57,7 +75,14 @@
   let extra = $state(5);
   let ready = $state(false);
   let sheet = $state("");
+  let worksheetOpener: HTMLButtonElement;
+
+  function closeWorksheet() {
+    sheet = "";
+    tick().then(() => worksheetOpener.focus({ preventScroll: true }));
+  }
   let nib = $state(10);
+  let tool = $state<InkTool>("pen");
   let smoothing = $state(72);
   let padSize = $state(90);
   let showLabels = $state(false);
@@ -67,16 +92,16 @@
     showLabels = true;
     labelTimer = window.setTimeout(() => (showLabels = false), 2000);
   }
-  let profile = $state(1),
-    menu = $state(false),
-    overlay = $state(false),
+  let overlay = $state(false),
     fingerEnabled = $state(false);
   let page = $state<Page>("grade"),
     draft = $state({ ...defaults });
   let index = $state.raw<Index>();
   let p = $state.raw<Progress>();
   let now = $state(new Date());
-  let error = $state("");
+  let error = $state<"profileError" | "catalogError" | "logoutBlocked" | "">(
+    "",
+  );
   let planned = $derived(
     index && p && page === "home" ? plan(index, p, now) : null,
   );
@@ -122,30 +147,75 @@
   let setup = $derived(page === "grade" || page === "goal" || page === "home");
   function go(to: Page) {
     if (to !== "practice") showLabels = false;
+    const changed = page !== to;
     page = to;
-    menu = false;
     now = new Date();
-    tick().then(() => window.scrollTo(0, 0));
+    tick().then(() => {
+      window.scrollTo(0, 0);
+      if (changed)
+        document
+          .querySelector<HTMLElement>("#main-content h1")
+          ?.focus({ preventScroll: true });
+    });
   }
-  function select(id: number) {
+  function loadProgress(progress: Progress | null) {
+    attempts = [];
+    p = progress ?? undefined;
+    draft = { ...defaults, ...p?.settings };
+    go(p ? "home" : "grade");
+  }
+
+  function reconnect() {
+    if (page === "home") void sync?.refresh();
+    else void sync?.flush();
+  }
+
+  async function logout() {
+    if (!sync || exiting) return;
+    exiting = true;
     try {
-      const stored = localStorage.getItem(profileKey(id));
-      const data = stored ? JSON.parse(stored) : undefined;
-      localStorage.setItem("kanken.profile", String(id));
-      attempts = [];
-      profile = id;
-      p = data;
-      draft = { ...defaults, ...p?.settings };
-      error = "";
-      go(p ? "home" : "grade");
+      if (!(await sync.flush())) {
+        error = "logoutBlocked";
+        return;
+      }
+      const response = await fetch("/logout", {
+        method: "POST",
+        headers: { "x-kanken-account": data.user.id },
+      });
+      if (!response.ok) throw Error("Sign out failed");
+      location.assign("/login");
     } catch {
-      error = "Không mở được hồ sơ trên thiết bị này.";
+      error = "logoutBlocked";
+    } finally {
+      exiting = false;
     }
   }
+
   onMount(() => {
-    ready = true;
-    select(Number(localStorage.getItem("kanken.profile")) === 2 ? 2 : 1);
+    try {
+      sync = connectProgress(
+        data.user.id,
+        data.snapshot,
+        loadProgress,
+        (value, state, failure) => {
+          syncStatus = value;
+          conflict = state;
+          if (failure) syncError = failure;
+        },
+      );
+      loadProgress(sync.progress);
+      void sync.flush();
+      ready = true;
+    } catch {
+      error = "profileError";
+      return;
+    }
+    window.addEventListener("online", reconnect);
+    window.addEventListener("focus", reconnect);
     nib = Number(localStorage.getItem("kanken.nib") ?? 10);
+    const savedTool = localStorage.getItem("kanken.inkTool");
+    if (savedTool && INK_TOOLS.includes(savedTool as InkTool))
+      tool = savedTool as InkTool;
     smoothing = Number(localStorage.getItem("kanken.smoothing") ?? 72);
     padSize = Number(localStorage.getItem("kanken.padSize") ?? 90);
     overlay = localStorage.getItem("kanken.overlay") === "true";
@@ -153,28 +223,20 @@
     fetch("/catalog.json")
       .then((r) => r.json())
       .then((data) => (index = makeIndex(data)))
-      .catch(() => (error = "Không tải được dữ liệu. Hãy thử tải lại trang."));
+      .catch(() => (error = "catalogError"));
     const timer = setInterval(() => (now = new Date()), 10000);
     return () => {
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("focus", reconnect);
       clearInterval(timer);
       window.clearTimeout(labelTimer);
     };
   });
   function persist(next: Progress) {
-    try {
-      const key = profileKey(profile);
-      if (localStorage.getItem(key) !== (p ? JSON.stringify(p) : null)) {
-        error = "Hồ sơ đã thay đổi ở thẻ khác. Vui lòng tải lại trang.";
-        return false;
-      }
-      localStorage.setItem(key, JSON.stringify(next));
-      p = next;
-      error = "";
-      return true;
-    } catch {
-      error = "Không thể lưu. Kiểm tra dung lượng rồi thử lại.";
-      return false;
-    }
+    if (exiting || !sync.save(next)) return false;
+    p = next;
+    error = "";
+    return true;
   }
   function configure() {
     if (!index) return;
@@ -224,282 +286,351 @@
   }
 </script>
 
-{#snippet backButton()}
-  <button
-    aria-label="Quay lại chữ trước"
-    disabled={!canBack}
-    onclick={previous}
-  >
-    <ArrowLeft size={23} />
-  </button>
-{/snippet}
-{#snippet brand()}
-  <div class="brand">
-    <img src="/seal.svg" width="38" height="38" alt="" />Kanken
+{#if error}<div class="notice error" role="alert">{m[error]}</div>{/if}
+{#if conflict}
+  <section class="notice panel sync-notice" aria-label={m.syncLabel}>
+    <h2>{m.conflict}</h2>
+    <p>{m.localCopy} · {dateTime.format(new Date(conflict.localAt))}</p>
+    <p>
+      {m.cloudCopy} · {conflict.cloud.updatedAt
+        ? dateTime.format(new Date(conflict.cloud.updatedAt))
+        : m.noData}
+    </p>
+    <div class="dialog-actions">
+      <button class="button secondary" onclick={() => sync.resolve("cloud")}>
+        {m.keepCloud}
+      </button>
+      <button class="button primary" onclick={() => sync.resolve("local")}>
+        {m.keepLocal}
+      </button>
+    </div>
+  </section>
+{:else if syncStatus === "uploading"}
+  <progress class="sync-progress" aria-label={m.syncLabel}></progress>
+{:else if syncStatus !== "synced" && (page !== "practice" || syncStatus !== "pending")}
+  <div class="notice sync-notice">
+    <span role="status">
+      {syncStatus === "pending"
+        ? m.pending
+        : syncStatus === "reauth"
+          ? m.reauth
+          : m.syncErrors[syncError]}
+    </span>
+    {#if syncStatus === "reauth"}
+      <a href="/login" data-sveltekit-reload>{m.login}</a>
+    {:else if syncStatus === "error"}
+      <button
+        class="button secondary"
+        onclick={() =>
+          syncError === "anotherTab" ? location.reload() : reconnect()}
+      >
+        {m.retry}
+      </button>
+    {/if}
   </div>
-{/snippet}
-{#if error}<div class="error" role="alert">{error}</div>{/if}
+{/if}
 {#if !ready}
-  <div class="loading">{@render brand()}</div>
+  <main class="loading" id="main-content" tabindex="-1" aria-busy="true">
+    <Brand />
+  </main>
 {:else if setup}
   <div class="shell">
-    <aside>{@render brand()}</aside>
-    <main class:home={page === "home"}>
-      <header>
-        {#if page === "goal" || (page === "grade" && p)}
-          <button
-            onclick={() => {
-              if (!p) go("grade");
-              else go("home");
-            }}
-          >
-            <ArrowLeft size={18} />Quay lại
-          </button>
-        {/if}
-        <div class="profiles">
-          <button
-            class="profile"
-            aria-expanded={menu}
-            onclick={() => (menu = !menu)}
-          >
-            <UserRound size={17} />Hồ sơ {profile}<ChevronDown size={15} />
-          </button>
-          {#if menu}
-            <div class="menu">
-              <small>Chỉ trên thiết bị này</small>
-              {#each [1, 2] as id}
-                <button onclick={() => select(id)}>
-                  Hồ sơ {id}{#if profile === id}<Check size={16} />{/if}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </header>
+    <AppBar username={data.user.username} {logout} />
+    <main class="page-container" id="main-content" tabindex="-1">
+      {#if page === "goal" || (page === "grade" && p)}
+        <button
+          type="button"
+          class="button page-back"
+          onclick={() => go(p ? "home" : "grade")}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />{m.back}
+        </button>
+      {/if}
       {#key page}
-        <section class="form">
-          {#if page === "grade"}
-            <div class="step"><i></i><i class="off"></i>Bước 1 / 2</div>
-            <h1>Bắt đầu từ lớp nào?</h1>
-            <p>
-              Chọn nhóm Kanji bạn muốn luyện viết theo chương trình tiểu học
-              Nhật Bản.
-            </p>
-            <div class="grades">
-              {#each samples as sample, i}
+        {#if page === "grade"}
+          <section class="page-stack">
+            <div class="page-heading">
+              <p class="eyebrow">{m.setupStep(1)}</p>
+              <h1 tabindex="-1">{m.gradeTitle}</h1>
+              <p>{m.gradeIntro}</p>
+            </div>
+            <div class="grade-grid" role="group" aria-label={m.startGrade}>
+              {#each samples as sample, i (sample)}
                 <button
+                  type="button"
+                  class="button grade-option"
                   aria-pressed={draft.grade === i + 1}
                   onclick={() => (draft.grade = i + 1)}
                 >
-                  <b>Lớp {i + 1}</b><span lang="ja">{sample}</span>
-                  {#if draft.grade === i + 1}<em>
-                      <Check size={13} strokeWidth={3} />
-                    </em>{/if}
+                  <b>{m.grade(i + 1)}</b><span lang="ja">{sample}</span>
+                  {#if draft.grade === i + 1}<Check
+                      class="choice-check"
+                      size={17}
+                      aria-hidden="true"
+                    />{/if}
                 </button>
               {/each}
             </div>
-            <button class="primary" onclick={() => go("goal")}>
-              Tiếp tục <ArrowRight size={20} />
-            </button>
-            <p class="note">Bạn có thể thay đổi lựa chọn này bất cứ lúc nào.</p>
-          {:else if page === "goal"}
-            {#if p}
-              <h1>Tùy chọn</h1>
-              <label for="mode">Chế độ luyện viết</label>
-              <select id="mode" bind:value={draft.mode}>
-                {#each Object.entries(modes) as [mode, title]}
-                  <option value={mode}>{title}</option>
-                {/each}
-              </select>
-              <label for="grade">Lớp bắt đầu</label>
-              <select id="grade" bind:value={draft.grade}>
-                {#each samples as sample, i}<option value={i + 1}>
-                    Lớp {i + 1} · {sample}
-                  </option>{/each}
-              </select>
-              <label for="budget">Số chữ mới mỗi ngày</label>
-              <input
-                id="budget"
-                type="number"
-                inputmode="numeric"
-                min="0"
-                max="1026"
-                bind:value={draft.budget}
-              />
-              <p class="info">
-                Đặt 0 để chỉ ôn tập. Thay đổi áp dụng từ buổi tiếp theo.
-              </p>
-            {:else}
-              <div class="step"><i></i><i></i>Bước 2 / 2</div>
-              <h1>Nhịp học của bạn</h1>
-              <p>
-                Lớp {draft.grade} là mốc tham khảo. Bài tập có thể gồm chữ ở lớp khác
-                và sẽ thích ứng với những chữ bạn hay quên.
-              </p>
-              <h2>Số chữ mới mỗi ngày</h2>
-              <div class="choices">
-                {#each [5, 10, 15, 20] as n}<button
-                    aria-pressed={draft.budget === n}
-                    onclick={() => (draft.budget = n)}
-                  >
-                    {n}
-                  </button>{/each}
-              </div>
-              {#if draft.grade > 1 && !p}
-                <label>
-                  <input type="checkbox" bind:checked={draft.revisit} />Ôn cả
-                  chữ lớp dưới trong buổi đầu
-                </label>
-              {/if}
-              <div class="guide">
-                <b>Cách luyện viết</b>
-                <p>
-                  Đọc gợi ý, viết từ trí nhớ rồi so với đáp án. Bạn tự đánh giá
-                  từng chữ là “Nhớ” (○) hoặc “Không nhớ” (×).
-                </p>
-              </div>
-            {/if}
-            <button
-              class="primary"
-              disabled={!index ||
-                !Number.isInteger(draft.budget) ||
-                draft.budget < 0 ||
-                draft.budget > 1026}
-              onclick={configure}
+            <div class="page-actions">
+              <button
+                type="button"
+                class="button primary"
+                onclick={() => go("goal")}
+              >
+                {m.next}<ArrowRight size={18} aria-hidden="true" />
+              </button>
+              <p class="fine-print">{m.gradeNote}</p>
+            </div>
+          </section>
+        {:else if page === "goal"}
+          <section class="page-stack">
+            <div class="page-heading">
+              {#if !p}<p class="eyebrow">{m.setupStep(2)}</p>{/if}
+              <h1 tabindex="-1">{p ? m.settings : m.rhythm}</h1>
+              {#if !p}<p>{m.rhythmIntro(draft.grade)}</p>{/if}
+            </div>
+            <form
+              class="page-stack"
+              onsubmit={(event) => {
+                event.preventDefault();
+                configure();
+              }}
             >
-              {!index ? "Đang tải…" : p ? "Lưu thay đổi" : "Bắt đầu luyện viết"}
-              <ArrowRight size={19} />
-            </button>
-          {:else if p && planned}
-            {@const readyToStudy =
-              p.queue.length > 0 || planned.exercises.length > 0}
-            {@const noPair =
-              !readyToStudy &&
-              p.settings.mode === "compound" &&
-              (planned.remaining.length > 0 ||
-                Object.keys(planned.selected).length > 0)}
-            {@const target = p.settings.budget + planned.extra}
-            <div class="today">
-              <h1>Hôm nay</h1>
-              <div class="progress-line">
-                {#if p.queue.length}
-                  <span>Còn {p.queue.length} bài trong buổi học</span>
-                {:else if noPair}
-                  <span>Chưa có từ ghép phù hợp</span>
-                {:else if !readyToStudy}
-                  <span><Check size={18} /> Đã hoàn thành</span>
-                {:else if planned.counts.reviews}
-                  <span>{planned.counts.reviews} chữ cần ôn</span>
+              <div class="panel form-panel">
+                {#if p}
+                  <label class="field">
+                    <span>{m.mode}</span>
+                    <select name="mode" bind:value={draft.mode}>
+                      {#each Object.entries(m.modes) as [mode, title] (mode)}
+                        <option value={mode}>{title}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>{m.startGrade}</span>
+                    <select name="grade" bind:value={draft.grade}>
+                      {#each samples as sample, i (sample)}
+                        <option value={i + 1}>
+                          {m.grade(i + 1)} · {sample}
+                        </option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>{m.dailyBudget}</span>
+                    <input
+                      name="budget"
+                      type="number"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      min="0"
+                      max="1026"
+                      required
+                      aria-describedby="budget-note"
+                      bind:value={draft.budget}
+                    />
+                  </label>
+                  <p class="fine-print" id="budget-note">{m.budgetNote}</p>
                 {:else}
-                  <span>Còn {planned.counts.new} chữ mới</span>
+                  {@const lowerGrades = revisionGrades(draft.grade)}
+                  <fieldset class="field">
+                    <legend>{m.dailyBudget}</legend>
+                    <div class="choice-grid">
+                      {#each [5, 10, 15, 20] as n (n)}
+                        <button
+                          type="button"
+                          class="button choice"
+                          aria-pressed={draft.budget === n}
+                          onclick={() => (draft.budget = n)}
+                        >
+                          {f.number(n)}
+                        </button>
+                      {/each}
+                    </div>
+                  </fieldset>
+                  {#if lowerGrades.length}
+                    <label class="checkbox-field">
+                      <input
+                        name="revisit"
+                        type="checkbox"
+                        bind:checked={draft.revisit}
+                      />
+                      <span>{m.revisit(lowerGrades)}</span>
+                    </label>
+                  {/if}
                 {/if}
-                {#if target}<small>
-                    {planned.today}/{target} chữ mới hôm nay
-                  </small>{/if}
               </div>
-              {#if target}
-                <progress
-                  aria-label="Tiến độ chữ mới"
-                  value={planned.today}
-                  max={target}
-                ></progress>
-              {/if}
-              {#if readyToStudy}
-                <button class="primary" onclick={start}>
-                  {p.queue.length ? "Tiếp tục" : "Bắt đầu luyện viết"}
-                  <ArrowRight size={19} />
-                </button>
-              {:else if noPair}
-                <button class="primary" onclick={() => changeMode("mixed")}>
-                  Chuyển sang kết hợp
-                </button>
-              {/if}
-              {#if planned.upcoming}
-                <div class="next">
-                  <Clock3 size={17} />Lượt ôn tiếp theo · còn {timeLeft(
-                    planned.upcoming,
-                    now,
-                  )}
+              {#if !p}
+                <div class="study-tip">
+                  <PencilLine size={20} aria-hidden="true" />
+                  <div>
+                    <h2>{m.how}</h2>
+                    <p>{m.howText}</p>
+                  </div>
                 </div>
               {/if}
-              <div class="actions">
-                <button
-                  class:primary={!readyToStudy && !noPair}
-                  class:settings={readyToStudy || noPair}
-                  onclick={() => {
-                    extra = 5;
-                    dialog?.showModal();
-                  }}
-                >
-                  <Plus size={17} />Học thêm hôm nay
-                </button>
-                <button
-                  class="settings"
-                  onclick={() => {
-                    draft = { ...p!.settings };
-                    go("goal");
-                  }}
-                >
-                  <SlidersHorizontal size={17} />Tùy chọn
+              <div class="page-actions">
+                <button class="button primary" disabled={!index}>
+                  {!index ? m.loading : p ? m.save : m.start}
+                  <ArrowRight size={18} aria-hidden="true" />
                 </button>
               </div>
+            </form>
+          </section>
+        {:else if p && planned}
+          {@const readyToStudy =
+            p.queue.length > 0 || planned.exercises.length > 0}
+          {@const noPair =
+            !readyToStudy &&
+            p.settings.mode === "compound" &&
+            (planned.remaining.length > 0 ||
+              Object.keys(planned.selected).length > 0)}
+          {@const target = p.settings.budget + planned.extra}
+          <section class="page-stack today">
+            <div class="page-heading"><h1 tabindex="-1">{m.today}</h1></div>
+            <div class="panel today-card">
+              <div class="today-status">
+                <span class="status-icon">
+                  {#if !readyToStudy && !noPair}<Check
+                      size={23}
+                      aria-hidden="true"
+                    />{:else}<PenLine size={22} aria-hidden="true" />{/if}
+                </span>
+                <h2>
+                  {#if p.queue.length}{m.remaining(p.queue.length)}
+                  {:else if noPair}{m.noPair}
+                  {:else if !readyToStudy}{m.dailyDone}
+                  {:else if planned.counts.reviews}{m.due(
+                      planned.counts.reviews,
+                    )}
+                  {:else}{m.newCards(planned.counts.new)}{/if}
+                </h2>
+              </div>
+              {#if target}
+                <div class="daily-progress">
+                  <p id="daily-progress-label">
+                    {m.dailyProgress(planned.today, target)}
+                  </p>
+                  <progress
+                    aria-labelledby="daily-progress-label"
+                    value={planned.today}
+                    max={target}
+                  ></progress>
+                </div>
+              {/if}
+              {#if readyToStudy}
+                <button type="button" class="button primary" onclick={start}>
+                  {p.queue.length ? m.next : m.start}<ArrowRight
+                    size={18}
+                    aria-hidden="true"
+                  />
+                </button>
+              {:else if noPair}
+                <button
+                  type="button"
+                  class="button primary"
+                  onclick={() => changeMode("mixed")}
+                >
+                  {m.switchMixed}
+                </button>
+              {/if}
             </div>
-            <dialog bind:this={dialog} aria-labelledby="extra-title">
-              <form
-                onsubmit={(e) => {
-                  e.preventDefault();
-                  increase();
+            {#if planned.upcoming}
+              <div class="next-review">
+                <Clock3 size={18} aria-hidden="true" />
+                <span>{m.upcoming(timeLeft(planned.upcoming, now, m))}</span>
+              </div>
+            {/if}
+            <div class="today-actions">
+              <button
+                type="button"
+                class="button secondary"
+                onclick={() => {
+                  extra = 5;
+                  dialog?.showModal();
                 }}
               >
-                <h2 id="extra-title">Học thêm hôm nay</h2>
-                <p>
-                  Chỉ tăng hạn mức hôm nay. Ngày mai bạn sẽ học tối đa {p
-                    .settings.budget} chữ mới.
-                </p>
-                {#if p.queue.length}<p>
-                    Hoàn thành buổi hiện tại để bắt đầu học thêm.
-                  </p>{/if}
-                <label for="extra">Số chữ mới muốn thêm</label>
+                <Plus size={18} aria-hidden="true" />{m.extra}
+              </button>
+              <button
+                type="button"
+                class="button secondary"
+                onclick={() => {
+                  draft = { ...p!.settings };
+                  go("goal");
+                }}
+              >
+                <SlidersHorizontal size={17} aria-hidden="true" />{m.settings}
+              </button>
+            </div>
+          </section>
+          <Dialog title={m.extra} bind:element={dialog}>
+            <form
+              class="form-panel"
+              onsubmit={(event) => {
+                event.preventDefault();
+                increase();
+              }}
+            >
+              <p>{m.extraNote(p.settings.budget)}</p>
+              {#if p.queue.length}<p>{m.extraPending}</p>{/if}
+              <label class="field">
+                <span>{m.extraCount}</span>
                 <input
-                  id="extra"
+                  name="extra"
                   type="number"
                   required
                   min="1"
                   max="1026"
                   inputmode="numeric"
+                  autocomplete="off"
                   bind:value={extra}
                 />
-                <div class="actions">
-                  <button type="button" onclick={() => dialog?.close()}>
-                    Hủy
-                  </button><button class="primary">Thêm chữ</button>
-                </div>
-              </form>
-            </dialog>
-          {:else}
-            <p>Đang tải bài học…</p>
-          {/if}
-        </section>
+              </label>
+              <div class="dialog-actions">
+                <button
+                  class="button"
+                  type="button"
+                  onclick={() => dialog?.close()}
+                >
+                  {m.cancel}
+                </button>
+                <button class="button primary">{m.add}</button>
+              </div>
+            </form>
+          </Dialog>
+        {:else}
+          <p role="status">{m.loading}</p>
+        {/if}
       {/key}
     </main>
   </div>
 {:else if page === "practice" && p && index}
-  <div class="workspace">
-    <header>
-      <button aria-label="Tạm dừng" onclick={() => go("home")}>
+  <main class="workspace" id="main-content" tabindex="-1">
+    <header class="session-bar">
+      <IconButton label={m.pause} onclick={() => go("home")}>
         <X size={22} />
-      </button>
-      <progress value={results.length} max={results.length + p.queue.length}
+      </IconButton>
+      <progress
+        aria-label={m.sessionProgress}
+        value={results.length}
+        max={results.length + p.queue.length}
       ></progress>
-      <span>{results.length + 1} / {results.length + p.queue.length}</span>
-      <button aria-label="Hiện tên công cụ" onclick={explainTools}>
+      <span
+        class="session-count"
+        title={syncStatus === "pending" ? m.pending : undefined}
+      >
+        {f.fraction(results.length + 1, results.length + p.queue.length)}
+      </span>
+      <IconButton label={m.showTools} onclick={explainTools}>
         <Info size={21} />
-      </button>
+      </IconButton>
     </header>
     {#key p.events.length}
       <Practice
         attempt={active}
         {showLabels}
+        bind:tool
         bind:nib
         bind:smoothing
         bind:padSize
@@ -520,59 +651,78 @@
         {toggle}
       />
     {/key}
-  </div>
+  </main>
 {:else if page === "done" && index}
-  <section class="form summary" inert={!!sheet}>
-    <header>{@render backButton()}{@render brand()}</header>
-    <div class="step">
-      <Check size={19} />Đã hoàn thành {results.length} bài
-    </div>
-    <h1>
-      {graded
-        ? "Bạn nhớ " + (graded - missed.length) + "/" + graded + " chữ"
-        : "Kết thúc buổi học"}
-    </h1>
-    {#if buried}<p>Để buổi sau · {buried} chữ</p>{/if}
-    {#if mastered}<p>Đã thuộc vĩnh viễn · {mastered} chữ</p>{/if}
-    {#each [false, true] as remembered}
-      {@const rows = outcomes.filter((o) => o.ok === remembered)}
-      {#if rows.length}
-        <h2>
-          {#if remembered}<Check size={17} />Chữ đã nhớ{:else}<RotateCcw
-              size={17}
-            />Chữ cần ôn lại{/if}
-        </h2>
-        {#each rows as row}
-          {@const c = index.chars.get(row.id)!}
-          <div class="result-row">
-            <details>
-              <summary>
-                <strong lang="ja">{c.id}</strong>{c.hv}<ChevronRight
-                  size={18}
-                />
-              </summary>
-              <p>{c.meaning}</p>
-              <p lang="ja">{c.example} · {c.reading}<br />{c.on}　{c.kun}</p>
-            </details>
-            <button onclick={() => (sheet = c.id)}>
-              <PenLine size={16} />Luyện chữ này
-            </button>
-          </div>
-        {/each}
-      {/if}
-    {/each}
-    <button class="primary" onclick={() => go("home")}>
-      Về hôm nay <ArrowRight size={18} />
-    </button>
-  </section>
-  {#if sheet}
-    <Worksheet
-      character={sheet}
-      {smoothing}
-      bind:nib
-      {fingerEnabled}
-      {toggle}
-      close={() => (sheet = "")}
-    />
-  {/if}
+  <main class="page-container summary" id="main-content" tabindex="-1">
+    <section class="page-stack" inert={!!sheet}>
+      <header class="summary-bar">
+        <IconButton label={m.previous} disabled={!canBack} onclick={previous}>
+          <ArrowLeft size={22} />
+        </IconButton>
+        <Brand />
+      </header>
+      <div class="page-heading results-heading">
+        <p class="eyebrow">
+          <Check size={17} aria-hidden="true" />{m.finished(results.length)}
+        </p>
+        <h1 tabindex="-1">
+          {graded ? m.score(graded - missed.length, graded) : m.sessionDone}
+        </h1>
+        {#if buried}<p>{m.summaryBury(buried)}</p>{/if}
+        {#if mastered}<p>{m.summaryMastered(mastered)}</p>{/if}
+      </div>
+      {#each [false, true] as remembered (remembered)}
+        {@const rows = outcomes.filter((o) => o.ok === remembered)}
+        {#if rows.length}
+          <section class="result-group">
+            <h2>{remembered ? m.remembered : m.missed}</h2>
+            <div class="panel result-list">
+              {#each rows as row}
+                {@const c = index.chars.get(row.id)!}
+                <div class="result-row">
+                  <details>
+                    <summary>
+                      <strong class="result-kanji" lang="ja">{c.id}</strong>
+                      <span>{c.hv}</span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </summary>
+                    <p>{c.meaning}</p>
+                    <p lang="ja">
+                      {c.example} · {c.reading}<br />{c.on}　{c.kun}
+                    </p>
+                  </details>
+                  <button
+                    type="button"
+                    class="button result-practice"
+                    onclick={(event) => {
+                      worksheetOpener = event.currentTarget;
+                      sheet = c.id;
+                    }}
+                  >
+                    <PenLine size={16} aria-hidden="true" />{m.worksheetFor}
+                  </button>
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/if}
+      {/each}
+      <div class="page-actions">
+        <button type="button" class="button primary" onclick={() => go("home")}>
+          {m.goHome}<ArrowRight size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+    {#if sheet}
+      <Worksheet
+        character={sheet}
+        bind:tool
+        bind:smoothing
+        bind:nib
+        {fingerEnabled}
+        {toggle}
+        close={closeWorksheet}
+      />
+    {/if}
+  </main>
 {/if}

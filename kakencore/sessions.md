@@ -28,6 +28,8 @@ A fresh account has zero eligible compounds. Every compound needs at least one i
 
 ## Does word practice survive ordinary scheduling?
 
+The figures below were recorded before the [first-session grade window](../docs/selection.md#start-and-adapt-per-learner) was narrowed.
+
 Simulate one mixed session per day for 30 days with grade 6 placement, earlier-grade revision and ten new characters per day. Use ts-fsrs with fuzz disabled and map remembered to Good and forgotten to Again. Each simulated learner remembers first attempts. The weak profile forgets every delayed band 1 character. Recovery stops these failures on day 15. These deliberately extreme profiles test scheduling behavior.
 
 | Profile | Reviews | New slots for weakness | Word exercises with fixed picks | With same-band substitution | Recent repeats with history off → on |

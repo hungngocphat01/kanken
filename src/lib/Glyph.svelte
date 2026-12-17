@@ -20,7 +20,7 @@
   });
 </script>
 
-<svg viewBox="0 0 400 400" lang="ja">
+<svg class="handwriting" viewBox="0 0 400 400" lang="ja" aria-hidden="true">
   <text x={origin.x} y={origin.y} font-size="320" fill="currentColor">
     {character}
   </text>

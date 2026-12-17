@@ -122,11 +122,35 @@ export function weakness(catalog: Catalog, user: Learner) {
   }
   return stats;
 }
+export function revisionGrades(grade: number): number[] {
+  switch (grade) {
+    case 2:
+    case 3:
+    case 4:
+      return [grade - 1];
+    case 5:
+      return [3, 4];
+    case 6:
+      return [4, 5];
+    default:
+      return [];
+  }
+}
+
 function introductions(cat: Catalog, user: Learner, opt: Options) {
   const gradeRows = cat.ranked.filter((c) => c.grade === opt.grade);
   const start = gradeRows[Math.floor(gradeRows.length / 2)].band;
+  const allowedRevisionGrades = new Set(
+    opt.revisit && opt.session === 0 ? revisionGrades(opt.grade) : [],
+  );
+  const revision = allowedRevisionGrades.size > 0;
+  const eligibleGrade = (grade: number) =>
+    !revision || grade >= opt.grade || allowedRevisionGrades.has(grade);
   const unseen = cat.ranked.filter(
-    (c) => !user.cards.has(c.id) && !user.mastered.has(c.id),
+    (c) =>
+      eligibleGrade(c.grade) &&
+      !user.cards.has(c.id) &&
+      !user.mastered.has(c.id),
   );
   const forward = [
     ...unseen.filter((c) => c.band >= start),
@@ -142,10 +166,10 @@ function introductions(cat: Catalog, user: Learner, opt: Options) {
   const explore = stats.filter((s) => s.n < 5);
   const rotate = opt.session % Math.max(1, explore.length);
   const order = [...explore.slice(rotate), ...explore.slice(0, rotate)];
-  const revision = opt.revisit && opt.session === 0 && opt.grade > 1;
   const sample = order.flatMap((s) =>
     unseen.filter(
-      (c) => c.band === s.band && (!revision || c.grade < opt.grade),
+      (c) =>
+        c.band === s.band && (!revision || allowedRevisionGrades.has(c.grade)),
     ),
   );
   const take = (list: Ranked, reason: string) => {
@@ -180,11 +204,12 @@ function introductions(cat: Catalog, user: Learner, opt: Options) {
     }
     if (!take(forward, "forward")) break;
   }
-  return { selected, start, weak, stats };
+  return { selected, start, weak, stats, allowedRevisionGrades, eligibleGrade };
 }
 
 export function retrieve(cat: Catalog, user: Learner, now: Date, opt: Options) {
-  const { selected, start, weak, stats } = introductions(cat, user, opt);
+  const { selected, start, weak, stats, allowedRevisionGrades, eligibleGrade } =
+    introductions(cat, user, opt);
   const due = [...user.cards]
     .filter(([, card]) => card.due <= now)
     .sort((a, b) => a[1].due.getTime() - b[1].due.getTime())
@@ -257,7 +282,8 @@ export function retrieve(cat: Catalog, user: Learner, now: Date, opt: Options) {
         if (outside.length !== 1 || user.cards.has(outside[0])) return false;
         const fresh = outside[0];
         if (selected.has(fresh)) return true;
-        if (!opt.pair) return false;
+        const freshGrade = grades.get(fresh)!;
+        if (!opt.pair || !eligibleGrade(freshGrade)) return false;
         const slot = [...selected.keys()]
           .reverse()
           .find(
@@ -266,7 +292,7 @@ export function retrieve(cat: Catalog, user: Learner, now: Date, opt: Options) {
               selected.get(c) !== "deferred" &&
               cat.bands.get(c) === cat.bands.get(fresh) &&
               (selected.get(c) !== "revision" ||
-                grades.get(fresh)! < opt.grade),
+                allowedRevisionGrades.has(freshGrade)),
           );
         if (!slot) return false;
         replacement.set(fresh, slot);

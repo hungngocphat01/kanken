@@ -44,7 +44,6 @@ export type Progress = {
   events: Result[];
   session: number;
 };
-export const profileKey = (id: number) => "kanken.v1." + id;
 export function restore(p: Progress) {
   const user = learner();
   for (const e of p.events) {
@@ -102,14 +101,6 @@ export function addExtra(p: Progress, count: number, now: Date): Progress {
     ...p,
     extra: { day, count: count + Math.max(extra, today - p.settings.budget) },
   };
-}
-export function timeLeft(due: Date, now: Date) {
-  const minutes = Math.ceil((+due - +now) / 60000);
-  if (minutes <= 0) return "Đến hạn";
-  const hours = Math.floor(minutes / 60);
-  return [hours && hours + " giờ", minutes % 60 && (minutes % 60) + " phút"]
-    .filter(Boolean)
-    .join(" ");
 }
 export function plan(index: Index, p: Progress, now: Date) {
   const user = restore(p);

@@ -6,7 +6,7 @@ The learner needs to see whether a dot, hook or crossing landed correctly. Tune 
 
 ## Handwriting reference
 
-Japanese elementary materials use [教科書体](https://www.mitsumura-tosho.co.jp/qa-contact/qa/about-kanji-instruction) as a model for handwriting. Kanken uses [Yomogi](https://github.com/satsuyako/YomogiFont), a handwritten alternative. It is not a publisher’s certified model. Compare and trace use the same locally served outlines. The [SIL OFL license](../static/fonts/Yomogi-OFL.txt) accompanies the subset.
+Japanese elementary materials use [教科書体](https://www.mitsumura-tosho.co.jp/qa-contact/qa/about-kanji-instruction) as a model for handwriting. Kanken uses [Yomogi](https://github.com/satsuyako/YomogiFont), a handwritten alternative. It is not a publisher’s certified model. Compare, trace and worksheet guides use the same locally served outlines. Japanese prompts, grade samples and dictionary text use the system Japanese UI font. The [SIL OFL license](../static/fonts/Yomogi-OFL.txt) accompanies the subset.
 
 The web font was subset from [Yomogi Regular 3.206](https://github.com/google/fonts/tree/main/ofl/yomogi) using FontTools with Brotli. To regenerate after a catalog change, run these commands from the project root with the upstream TTF in the current directory.
 
@@ -19,6 +19,7 @@ pyftsubset Yomogi-Regular.ttf --text-file=/tmp/kanken-glyphs.txt --flavor=woff2 
 
 ## Input and drawing
 
+- The writable study pad and worksheet cancel Safari's native touch gesture from first contact. On iPhone, include a slow press and drag to check that the text selection magnifier stays hidden. Also check two-finger zoom on the worksheet.
 - Use [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events). Apply touch-action: none to the writing surface alone. Capture the active pointer on contact. A pen takes priority over a resting finger. If the initial down is missing, start from the first available pen move with the tip down. Accept stylus touch events on the pad and suppress duplicate pointer samples until lift. Keep controls tappable.
 - Record coordinates relative to the square, pressure and time. Consume [coalesced samples](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/getCoalescedEvents) where available. The ordinary event suffices elsewhere. Discard an interrupted stroke on cancellation or unexpected capture loss.
 - Draw directly to Canvas 2D once per animation frame. Keep completed ink on a separate layer so only the current stroke needs recomputing. Size the backing store for device pixel ratio. Replay normalized strokes on rotation and resize.
@@ -35,13 +36,15 @@ These thresholds are provisional. Dots and sustained hooks have guards, but an i
 
 ## Brush behavior
 
-Ship the smooth pen first. Fountain pen and pencil are future design ideas.
+Each stroke keeps the tool selected at touchdown, so replay and undo can mix tools. All three share the same raw input samples and outline renderer. The smoothing slider scales tip correction and outline smoothing according to the tool.
 
 | Brush | Rendering |
 | --- | --- |
-| Pen | Solid ink, restrained width variation, crisp endpoints |
-| Fountain pen | Vary width with stroke direction relative to a fixed nib angle, taper on lift |
-| Pencil | Clip a cached grain texture to the outline and vary opacity with pressure. Anchor grain to the page to avoid shimmer |
+| Bút mực | Solid ink, restrained width variation, default smoothing |
+| Bút lông | Wider ink, stronger pressure response and smoothing, tapered ends on longer strokes |
+| Bút chì | Narrower textured graphite, lighter smoothing, contact pressure affects opacity and width |
+
+Pencil uses a cached grain pattern anchored to the pad. Finger input simulates pressure for width. Check variation and taper on hardware, including short marks after switching tools.
 
 ## Acceptance on hardware
 

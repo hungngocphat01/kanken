@@ -4,5 +4,5 @@
 
 1. Rebuild the supplied data and review [rankings](../kakencore/rankings.md).
 2. Check [session traces](../kakencore/sessions.md) against [selection rules](selection.md). Confirm prompts, cutoffs and band placements with the owner before freezing parameters.
-3. **Current priority** per owner request. Prototype onboarding and handwriting in SvelteKit against the real local retrieval logic. Test with the two learners.
-4. Before production, design and benchmark PostgreSQL indexes and updates on the NAS. Verify [account isolation, offline replay and conflict handling](architecture.md) before trusting synchronized progress. Then connect the UI to validated manual accounts and the backend.
+3. Prototype onboarding and handwriting in SvelteKit against the real local retrieval logic. The [refinement phase](app.md#frontend-refinement) now focuses on the learner experience and shared frontend code. Test with the two learners.
+4. Connect the app to PostgreSQL and validated manual accounts. Verify [account isolation, offline replay and conflict handling](architecture.md), then prepare [Portainer and Caddy deployment](deploy.md). Benchmark actual history sizes on the NAS as usage grows.

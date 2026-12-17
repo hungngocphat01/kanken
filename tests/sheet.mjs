@@ -1,3 +1,4 @@
+import { login, openApp, progress } from "./browser-account.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const browser = await chromium.launch();
@@ -6,10 +7,11 @@ try {
     hasTouch: true,
     viewport: { width: 820, height: 1180 },
   });
+  const account = await login(page);
   page.setDefaultTimeout(4500);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("http://localhost:5173/", { waitUntil: "networkidle" });
+  await openApp(page);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const click = (name) => button(name).click();
   await click("Tiếp tục");
@@ -24,8 +26,7 @@ try {
     } else await click("Nhớ");
   }
   for (let i = 0; i < 3; i++) await click("Để buổi sau");
-  const snapshot = () =>
-    page.evaluate(() => localStorage.getItem("kanken.v1.1"));
+  const snapshot = async () => await progress(page, account);
   const before = await snapshot();
   const practice = button("Luyện chữ này");
   await practice.first().waitFor();
@@ -48,6 +49,40 @@ try {
   const first = await cells.first().boundingBox();
   const sixth = await cells.nth(5).boundingBox();
   assert.ok(sixth.y > first.y && sixth.x === first.x);
+  const top = page.getByRole("group", { name: "Công cụ phía trên" });
+  const bottom = page.getByRole("group", { name: "Công cụ phía dưới" });
+  const topButton = (name) => top.getByRole("button", { name, exact: true });
+  const bottomButton = (name) =>
+    bottom.getByRole("button", { name, exact: true });
+  const viewport = page.getByRole("group", { name: "Giấy luyện viết" });
+  const paper = await viewport.boundingBox();
+  const nativeTouch = (target) =>
+    target.evaluate((el) =>
+      ["touchstart", "touchmove"].map((type) =>
+        el.dispatchEvent(
+          new TouchEvent(type, { bubbles: true, cancelable: true }),
+        ),
+      ),
+    );
+  assert.deepEqual(await nativeTouch(viewport), [false, false]);
+  assert.deepEqual(await nativeTouch(cells.first()), [false, false]);
+  assert.deepEqual(await nativeTouch(topButton("Thu nhỏ")), [true, true]);
+  assert.ok((await top.boundingBox()).y < paper.y);
+  assert.ok((await bottom.boundingBox()).y >= paper.y + paper.height);
+  await topButton("Thu nhỏ").click();
+  assert.ok((await cells.first().boundingBox()).width < first.width);
+  await bottomButton("Thu nhỏ").click();
+  await topButton("Thu nhỏ").click();
+  assert.ok(await bottomButton("Thu nhỏ").isDisabled());
+  assert.equal(await bottomButton("Vừa trang").textContent(), "50%");
+  await bottomButton("Vừa trang").click();
+  await topButton("Phóng to").click();
+  await topButton("Phóng to").click();
+  const beforePan = await cells.first().boundingBox();
+  await viewport.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.ok((await cells.first().boundingBox()).x < beforePan.x);
+  await topButton("Vừa trang").click();
   const input = await page.context().newCDPSession(page);
   const touch = (type, delta) =>
     input.send("Input.dispatchTouchEvent", {
@@ -65,12 +100,21 @@ try {
   await touch("touchEnd");
   await page.waitForTimeout(150);
   assert.ok((await cells.first().boundingBox()).width > first.width * 1.5);
-  assert.ok(await button("Hoàn tác nét").isDisabled());
-  await click("Vừa trang");
-  await cells.first().tap();
-  const area = () =>
-    cells
-      .first()
+  assert.ok(await topButton("Hoàn tác nét").isDisabled());
+  await topButton("Vừa trang").click();
+  await touch("touchStart", 80);
+  await touch("touchMove", 40);
+  await touch("touchEnd");
+  assert.ok((await cells.first().boundingBox()).width < first.width * 0.75);
+  await topButton("Vừa trang").click();
+  for (const [type, points] of [
+    ["touchStart", [{ x: first.x + 20, y: first.y + 40 }]],
+    ["touchMove", [{ x: first.x + 80, y: first.y + 40 }]],
+    ["touchEnd", []],
+  ])
+    await input.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const area = (cell = cells.first()) =>
+    cell
       .locator("canvas")
       .first()
       .evaluate(
@@ -82,24 +126,58 @@ try {
       );
   const thin = await area();
   assert.ok(thin > 0);
-  await click("Cỡ ngòi bút");
+  await topButton("Cài đặt bút").click();
   await page.getByRole("slider", { name: "Cỡ ngòi bút" }).fill("22");
   assert.ok((await area()) > thin);
-  await click("Cỡ ngòi bút");
-  await click("Phóng to");
-  await click("Vừa trang");
+  await bottomButton("Cài đặt bút").click();
+  const tool = page.getByRole("combobox", { name: "Loại bút" });
+  const penArea = await area();
+  await tool.selectOption("pencil");
+  assert.equal(await area(), penArea);
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("kanken.inkTool")),
+    "pencil",
+  );
+  await bottomButton("Cài đặt bút").click();
+  await topButton("Phóng to").click();
+  await bottomButton("Vừa trang").click();
   await page.waitForTimeout(100);
   assert.ok((await area()) > 0);
-  await click("Hoàn tác nét");
+  await bottomButton("Hoàn tác nét").click();
   assert.equal(await area(), 0);
   await click("Quay lại");
   await practice.last().click();
+  await page.setViewportSize({ width: 320, height: 700 });
+  const centered = async (bar) => {
+    const controls = await bar.getByRole("button").all();
+    const boxes = await Promise.all(controls.map((item) => item.boundingBox()));
+    assert.ok(boxes.every((box) => box.y === boxes[0].y));
+    const midpoint = (boxes[0].x + boxes.at(-1).x + boxes.at(-1).width) / 2;
+    assert.ok(Math.abs(midpoint - 160) < 1);
+  };
+  await centered(top);
+  await centered(bottom);
+  await topButton("Cài đặt bút").click();
+  assert.equal(await tool.inputValue(), "pencil");
+  await topButton("Cài đặt bút").click();
   await cells.last().tap();
-  await click("Xóa trang");
+  const pencilArea = await area(cells.last());
+  assert.ok(pencilArea > 0);
+  await topButton("Hoàn tác nét").click();
+  await topButton("Cài đặt bút").click();
+  await tool.selectOption("brush");
+  await topButton("Cài đặt bút").click();
+  await cells.last().tap();
+  assert.ok((await area(cells.last())) > pencilArea);
+  assert.ok(await topButton("Xóa trang").isEnabled());
+  await bottomButton("Xóa trang").click();
+  assert.ok(await topButton("Xóa trang").isDisabled());
   await click("Quay lại");
-  assert.equal(await snapshot(), before);
+  assert.deepEqual(await snapshot(), before);
   assert.deepEqual(errors, []);
-  console.log("Worksheet layout, zoom, nib, undo and rating isolation passed");
+  console.log(
+    "Worksheet layout, zoom, ink tools, undo and rating isolation passed",
+  );
 } finally {
   await browser.close();
 }
