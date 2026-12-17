@@ -17,6 +17,48 @@ With a host-level proxy, leave Kanken bound to loopback, set `KANKEN_ORIGIN` to 
 
 For an existing containerized reverse proxy and a registry-based Portainer stack, use [compose.portainer.yaml](../compose.portainer.yaml). Publish the image with `docker buildx build --platform linux/amd64,linux/arm64 -t REGISTRY/kanken:VERSION --push .`. Supply `KANKEN_IMAGE`, `KANKEN_ORIGIN`, `CADDY_NETWORK` (the name of the existing proxy network), and `DATABASE_URL` in Portainer. The stack joins Kanken to that network and publishes no host port. The proxy upstream is `kanken:3000`.
 
+## Portainer with Cloudflare Tunnel and Caddy
+
+Use [compose.portainer.tunnel.yaml](../compose.portainer.tunnel.yaml) for Docker Standalone and an existing **remotely managed** Cloudflare Tunnel. Traffic flows from Cloudflare HTTPS to `cloudflared`, then to the internal Caddy listener, then to `kanken:3000`.
+
+### 1. Find Caddy's Docker network
+
+In Portainer, open the existing Caddy container and check its networks and aliases. Select a shared user-defined network that other app containers may join. Use its exact name as `CADDY_NETWORK`. Identify Caddy's DNS alias on that network so that the tunnel can address it. The examples use `caddy`. You can inspect both values from a Docker shell:
+
+```sh
+docker inspect CADDY_CONTAINER --format '{{range $name, $net := .NetworkSettings.Networks}}{{println $name $net.Aliases}}{{end}}'
+```
+
+### 2. Add an internal HTTP site to the existing Caddyfile
+
+Replace `kanken.example.com` with your public hostname. Pick an unused internal port, such as `8080`. Keep that port unpublished on the Caddy container. Cloudflare handles public HTTPS, and the explicit HTTP site address keeps this hop free of an automatic HTTPS redirect. Validate and reload the existing Caddy configuration through your normal workflow. [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)
+
+```caddyfile
+http://kanken.example.com:8080 {
+    reverse_proxy kanken:3000
+}
+```
+
+### 3. Configure the tunnel route
+
+For the tunnel you created, add a published application route for the public hostname. Select **HTTP** as the service type and enter `caddy:8080` as its address, using Caddy's actual Docker alias and the port from step 2. In **Additional application settings → HTTP Settings**, set **HTTP Host Header** to `kanken.example.com` so Caddy matches that site. Save the route. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/), [HTTP Host Header](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#httphostheader)
+
+### 4. Deploy the Portainer stack
+
+Set these variables in the stack environment and deploy [compose.portainer.tunnel.yaml](../compose.portainer.tunnel.yaml):
+
+| Variable | Value |
+| --- | --- |
+| `KANKEN_IMAGE` | Published Kanken image that includes the catalog and health check. |
+| `DATABASE_URL` | URL to the existing PostgreSQL database, with its TLS options. |
+| `KANKEN_ORIGIN` | Public HTTPS origin matching the route, such as `https://kanken.example.com`, without a trailing slash. |
+| `CADDY_NETWORK` | Existing Docker network name from step 1. |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Token from the existing tunnel. Keep it in Portainer's stack environment. |
+
+Both services join Caddy's network. Caddy forwards Cloudflare's `CF-Connecting-IP` header, which Kanken uses for login rate limits. The stack publishes no host ports. Check that `kanken` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in.
+
+For a 502, first verify that the tunnel can reach Caddy's alias and port on `CADDY_NETWORK`, then that Caddy can resolve `kanken:3000` and Kanken is healthy. For a redirect loop, check the tunnel service type and the explicit `http://` Caddy site in steps 2–3.
+
 ## Operator commands
 
 From the running Kanken container, create an account with `node scripts/account.ts USERNAME`. From the Compose checkout, run `docker compose exec kanken node scripts/account.ts USERNAME`. The password prompt hides input and the command uses the database URL already in the container environment.
