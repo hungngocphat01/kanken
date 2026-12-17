@@ -1,40 +1,31 @@
-# NAS deployment
+# Deployment
 
-Use the existing Docker network that Caddy can reach. The stack runs Kanken alone. It receives the NAS PostgreSQL connection URL in `DATABASE_URL`, with its TLS configuration in the URL. Use a role scoped to Kanken and give it ownership of the `kanken` schema. To verify the server identity, use a trusted CA and the database hostname on the certificate. Supply a CA path in the URL and mount the file if the NAS uses a private CA.
+[Start with Docker Compose](../README.md#run-with-docker-compose) for any Docker host. The default stack builds and runs one container. Provide a connection URL to an existing PostgreSQL database with whatever TLS options your provider requires. The database role needs permission to create the `kanken` schema at first start, or ownership of that schema if it is pre-created. Startup runs the versioned migrations in that schema before launching the app.
 
-## Portainer and Caddy
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Required. PostgreSQL URL reachable from the Kanken container. |
+| `KANKEN_PORT` | Published host port. Defaults to `3000`. |
+| `KANKEN_BIND` | Host address used for the published port. Defaults to `127.0.0.1`. |
+| `KANKEN_ORIGIN` | Public origin used by login and cookie validation. Defaults to `http://localhost` with the published port. Use the exact HTTPS origin for public access. |
 
-1. Build and publish an immutable image for the NAS architecture. For example, for an ARM64 NAS, run `docker buildx build --platform linux/arm64 -t REGISTRY/kanken:VERSION --push .`. Use `linux/amd64` for an x86-64 NAS. Build from a checkout containing `static/catalog.json`. Generate it from the supplied dictionaries with `npm run catalog` when needed.
-2. Paste [compose.yaml](../compose.yaml) into the Portainer stack. Set `KANKEN_IMAGE`, `KANKEN_ORIGIN` (the public HTTPS origin with no trailing slash), `CADDY_NETWORK` (the existing external Docker network used by Caddy) and `DATABASE_URL`. Keep the URL out of Git and logs.
-3. Run the migration using that release image and URL. The app process can start before migration. The health endpoint reports unavailable until the database responds and the initial migration is present.
-4. Create each account through the CLI. Open the public HTTPS URL and sign in with its username and password.
+If the PostgreSQL URL uses a private CA, mount that CA read-only into the Kanken container and point `sslrootcert` at its path inside the container. If PostgreSQL runs on the Docker host, the URL needs a hostname or address reachable from inside the container. A loopback address in the URL refers to the Kanken container itself.
 
-Example Caddy configuration when Caddy runs on the same Docker network:
+## Use an existing reverse proxy
 
-```caddyfile
-kanken.example.com {
-    reverse_proxy kanken:3000
-}
-```
+With a host-level proxy, leave Kanken bound to loopback, set `KANKEN_ORIGIN` to your public HTTPS origin, and point the proxy upstream at the published host port. For example, an upstream in an already-managed Caddy configuration could be `reverse_proxy 127.0.0.1:3000`.
 
-The production stack publishes no host port. Caddy handles the public certificate. If Caddy runs on the NAS host instead of Docker, use a loopback-only published port and point Caddy at that port. Match `KANKEN_ORIGIN` to the public site as SvelteKit validates requests against it. The stack uses the client address forwarded by Caddy for login rate limits. Keep the app service reachable only through the trusted proxy network.
+For an existing containerized reverse proxy and a registry-based Portainer stack, use [compose.portainer.yaml](../compose.portainer.yaml). Publish the image with `docker buildx build --platform linux/amd64,linux/arm64 -t REGISTRY/kanken:VERSION --push .`. Supply `KANKEN_IMAGE`, `KANKEN_ORIGIN`, `CADDY_NETWORK` (the name of the existing proxy network), and `DATABASE_URL` in Portainer. The stack joins Kanken to that network and publishes no host port. The proxy upstream is `kanken:3000`.
 
 ## Operator commands
 
-Run these from a shell with access to the stack. The commands use the environment already set in the container.
-
-```sh
-docker compose exec -T kanken node scripts/migrate.ts
-docker compose exec kanken node scripts/account.ts USERNAME
-```
-
-In the Portainer console for the running **Kanken** container, run `node scripts/account.ts USERNAME`. The script prompts for a password without echo and uses the same `DATABASE_URL` environment as the running Node server. Accounts require at least 12 password characters. For automation, pipe the password over standard input with `docker compose exec -T kanken`.
+From the running Kanken container, create an account with `node scripts/account.ts USERNAME`. From the Compose checkout, run `docker compose exec kanken node scripts/account.ts USERNAME`. The password prompt hides input and the command uses the database URL already in the container environment.
 
 The header's **Đổi mật khẩu** link opens the account password form. The learner enters their current password and confirms the new one. Completing the change rotates this browser's session and signs out other sessions. Pending study progress on those devices is available again after signing in with the new password.
 
 ## Updates and migration
 
-Add a new numbered SQL file under `db/`; leave applied files intact. The runner takes a PostgreSQL advisory lock, checks checksums and commits each file with its migration record. Re-running the same image is safe. Back up Kanken's schema before an upgrade. For changes compatible with the running app, run migrations from the new image before switching traffic. Use separate releases for additive schema changes, backfills and column removal. Reverting only the app image requires the old app to still support the current schema.
+Add a new numbered SQL file under `db/`; leave applied files intact. The runner takes a PostgreSQL advisory lock, checks checksums and commits each file with its migration record. Re-running the same image is safe. Back up Kanken's schema before an upgrade. After pulling app source updates, run `docker compose up -d --build` to rebuild and apply migrations on startup. When deploying a registry image, update the tag in Portainer. For a reviewed maintenance rollout, operators can also run `node scripts/migrate.ts` from the new image before switching traffic. Use separate releases for additive schema changes, backfills and column removal. Reverting only the app image requires the old app to still support the current schema.
 
 The browser has no local PostgreSQL. It writes one versioned draft under `kanken.sync.v1.<account UUID>`. The draft has the local progress, base server revision, local edit time and any outstanding write identifier. A successful sync removes the draft. Future client changes must read and migrate older drafts before deleting them, including any pending write. Keep old request formats accepted while existing clients can still send their drafts. Changing PostgreSQL tables alone needs no client migration when the API document shape stays compatible.
 

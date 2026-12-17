@@ -1,0 +1,19 @@
+services:
+  kanken:
+    image: "${KANKEN_IMAGE:?Set KANKEN_IMAGE to a published release tag}"
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "${DATABASE_URL:?Set the PostgreSQL connection URL}"
+      ORIGIN: "${KANKEN_ORIGIN:?Set the public https origin}"
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      BODY_SIZE_LIMIT: "16M"
+      ADDRESS_HEADER: "X-Forwarded-For"
+      XFF_DEPTH: "1"
+    networks:
+      - reverse_proxy
+
+networks:
+  reverse_proxy:
+    external: true
+    name: "${CADDY_NETWORK:?Set the Docker network shared with Caddy}"

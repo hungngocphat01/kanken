@@ -1,18 +1,33 @@
 # Kanken
 
-Vietnamese handwriting practice for Japanese readers. See the [app walkthrough](docs/app.md), [product notes](docs/README.md) and [NAS deployment runbook](docs/deploy.md).
+A kanji handwriting app for Vietnamese learners.
 
-Use Node 24, npm, unzip and PostgreSQL. The [source archives](docs/dictionary.md) are in `dicts/`. Generate the local catalog from these archives before building.
+## Run with Docker Compose
+
+You need Docker Compose and a connection URL for an **existing PostgreSQL database**. The stack runs one service, Kanken. It builds the catalog from the included dictionary archives, applies migrations to its own `kanken` schema, and starts the web server.
 
 ```sh
-npm ci
-npm run catalog
-export DATABASE_URL=postgres://USER@127.0.0.1/KANKEN_DEV_DB
-node scripts/migrate.ts
-node scripts/account.ts USERNAME
-npm run dev
+git clone git@github.com:hungngocphat01/kanken.git
+cd kanken
 ```
 
-Enter the password when prompted. The [runbook](docs/deploy.md) shows how to run the same command in the Kanken server container. Sign in at http://localhost:5173 with that username. Production sign-in requires HTTPS.
+In the checkout, create a local `.env` file with your database URL. Keep the TLS options supplied by your PostgreSQL provider.
 
-Run `npm test`, `npm run check` and `npm run build` after generating data. Use an isolated database for the [browser checks](docs/app.md#repeat-the-browser-check).
+```dotenv
+DATABASE_URL='postgresql://USER:PASSWORD@DB_HOST/DB_NAME?sslmode=require'
+```
+
+```sh
+docker compose up -d --wait
+docker compose exec kanken node scripts/account.ts USERNAME
+```
+
+Enter the initial password when prompted, then open **http://localhost:3000** and sign in. The first build takes a moment. Check startup with `docker compose logs kanken` if the account command isn't ready yet.
+
+For a remote server without a web proxy, forward the port over SSH and open the same URL in your browser.
+
+```sh
+ssh -N -L 3000:127.0.0.1:3000 user@server
+```
+
+For an existing HTTPS reverse proxy or a Portainer image-based stack, see [deployment](docs/deploy.md). See the [developer setup](docs/development.md) for running outside Docker.

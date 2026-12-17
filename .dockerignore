@@ -3,7 +3,11 @@ node_modules
 .svelte-kit
 build
 .env*
-dicts
-kakencore
+dicts/*
+!dicts/*.zip
+dicts/*研究社*.zip
+kakencore/data
+static/catalog.json
 tests
 design
+.DS_Store
