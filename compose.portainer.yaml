@@ -10,6 +10,8 @@ services:
       PORT: "3000"
       BODY_SIZE_LIMIT: "16M"
       ADDRESS_HEADER: "CF-Connecting-IP"
+    networks:
+      - reverse_proxy
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.1
@@ -20,3 +22,10 @@ services:
     depends_on:
       kanken:
         condition: service_healthy
+    networks:
+      - reverse_proxy
+
+networks:
+  reverse_proxy:
+    external: true
+    name: "${CADDY_NETWORK:?Set the Docker network shared with Caddy}"

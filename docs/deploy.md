@@ -51,12 +51,12 @@ Use the Git stack settings above and set **Compose path** to `compose.portainer.
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | URL to the existing PostgreSQL database, with its TLS options. |
+| `DATABASE_URL` | URL to the existing PostgreSQL database, with its TLS options. For a PostgreSQL container on the shared network, use its DNS alias and container port. |
 | `KANKEN_ORIGIN` | Public HTTPS origin matching the route, such as `https://kanken.example.com`, without a trailing slash. |
 | `CADDY_NETWORK` | Existing Docker network name from step 1. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token from the existing tunnel. Keep it in Portainer's stack environment. |
 
-Both services join Caddy's network. Caddy forwards Cloudflare's `CF-Connecting-IP` header, which Kanken uses for login rate limits. The stack publishes no host ports. Check that `kanken` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in.
+Both services join Caddy's existing network. If PostgreSQL runs in a container on the same Docker host, attach that container to `CADDY_NETWORK` before deploying and use its network alias in `DATABASE_URL`. Caddy forwards Cloudflare's `CF-Connecting-IP` header, which Kanken uses for login rate limits. The stack publishes no host ports. Check that `kanken` is healthy, then check the `cloudflared` logs for a connected tunnel. Open the public HTTPS URL and sign in.
 
 For a 502, first verify that the tunnel can reach Caddy's alias and port on `CADDY_NETWORK`, then that Caddy can resolve `kanken:3000` and Kanken is healthy. For a redirect loop, check the tunnel service type and the explicit `http://` Caddy site in steps 2–3.
 
