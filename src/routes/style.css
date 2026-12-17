@@ -12,6 +12,7 @@
   --accent-soft: #e9eee2;
   --danger: #8c3b2f;
   --danger-soft: #f8e8e1;
+  --ochre: #765813;
   --focus: #216355;
   --radius-small: 5px;
   --radius: 8px;
@@ -269,7 +270,7 @@ input[type="checkbox"] {
   margin: 0;
 }
 .field-value,
-.session-count,
+.session-counters,
 .daily-progress,
 .fit {
   font-variant-numeric: tabular-nums;
@@ -710,10 +711,21 @@ progress::-moz-progress-bar {
 .session-bar progress {
   flex: 1;
 }
-.session-count {
+.session-counters {
+  display: inline-flex;
   flex: none;
-  color: var(--muted);
-  font-size: 0.82rem;
+  gap: 0.55em;
+  font-size: 0.95rem;
+  font-weight: 670;
+}
+.session-counters .new {
+  color: var(--ochre);
+}
+.session-counters .learning {
+  color: var(--danger);
+}
+.session-counters .review {
+  color: var(--accent);
 }
 
 @media (max-width: 460px) {

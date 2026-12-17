@@ -180,7 +180,11 @@ test("compound substitution uses the same first-session revision grades", () => 
 });
 test("compound leftovers stay due and mixed mode covers them exactly once", () => {
   const user = learner();
-  for (const c of r.slice(0, 250)) grade(user, 0, before, "", [c.id], [true]);
+  const introduced = new Date("2025-12-29T09:00:00Z");
+  for (const c of r.slice(0, 250)) {
+    grade(user, 0, introduced, "", [c.id], [true]);
+    grade(user, 0, new Date(+introduced + 600000), "", [c.id], [true]);
+  }
   for (const mode of ["compound", "mixed", "individual"] as const) {
     const plan = retrieve(cat, user, now, { ...opt, mode });
     const ids = plan.exercises.flatMap((e) => e.ids);

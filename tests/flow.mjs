@@ -115,16 +115,48 @@ try {
     assert.equal(await button("Viết đè").getAttribute("aria-pressed"), "true");
     await click("Nhớ");
   }
+  const waiting = page.getByRole("heading", { name: "Chờ đến lượt ôn tiếp theo" });
+  await waiting.waitFor();
+  const ratedAt = Date.now();
+  await page.clock.setFixedTime(ratedAt + 12 * 60000);
+  for (let i = 0; i < 5; i++) {
+    await click("Xem đáp án");
+    await click("Nhớ");
+  }
+  await waiting.waitFor();
+  await page.clock.setFixedTime(ratedAt + 24 * 60000);
+  await click("Xem đáp án");
+  await click("Nhớ");
   await page.getByText("Bạn nhớ 4/5 chữ").waitFor();
+  const completedCount = (await profile()).events.length;
   await click("Về hôm nay");
   await page.getByText(/Lượt ôn tiếp theo/).waitFor();
+  assert.equal(await button("Tùy chọn").isVisible(), false);
+  assert.equal(await button("Đăng xuất").isVisible(), false);
+  await click("Thống kê");
+  await page.getByRole("heading", { name: "Tiến độ học" }).waitFor();
+  await page.getByRole("heading", { name: "Tỷ lệ nhớ ngay lần đầu" }).waitFor();
+  await page.getByRole("heading", { name: "Lịch ôn sắp tới" }).waitFor();
+  await page.getByText("Xem số liệu", { exact: true }).first().click();
+  const activity = page.getByRole("table").first();
+  assert.equal(await activity.getByRole("row").count(), 8);
+  await click("30 ngày qua");
+  assert.equal(await activity.getByRole("row").count(), 31);
+  assert.ok(await page.evaluate(() =>
+    document.documentElement.scrollWidth <= window.innerWidth,
+  ));
+  await click("Về hôm nay");
+  await page.getByText(account.username, { exact: true }).click();
+  await page.keyboard.press("Escape");
+  assert.equal(await button("Tùy chọn").isVisible(), false);
+  await page.getByText(account.username, { exact: true }).click();
   await click("Tùy chọn");
   await page.getByLabel("Số chữ mới mỗi ngày").fill("7");
   await click("Lưu thay đổi");
   await click("Học thêm hôm nay");
   await page.getByLabel("Số chữ mới muốn thêm").fill("2");
   await click("Thêm chữ");
-  await page.getByText(/5\/9 chữ mới hôm nay/).waitFor();
+  await page.getByText(/5\/9 chữ mới đã gặp hôm nay/).waitFor();
   await click("Bắt đầu luyện viết");
   await click("Để buổi sau");
   await click("Đã thuộc vĩnh viễn");
@@ -136,7 +168,8 @@ try {
   await click("Quay lại chữ trước");
   await click("Quay lại chữ trước");
   await click("Tạm dừng");
-  assert.equal((await profile()).events.length, 5);
+  assert.equal((await profile()).events.length, completedCount);
+  await page.getByText(account.username, { exact: true }).click();
   await click("Đăng xuất");
   await page.getByRole("heading", { name: "Đăng nhập" }).waitFor();
   const guest = await login(page);
@@ -148,13 +181,13 @@ try {
     settings: { grade: 1, budget: 5, revisit: false, mode: "compound" },
     session: 0,
     queue: [],
-    events: ["学", "校"].map((id) => ({
+    events: [4 * 86400000, 4 * 86400000 - 600000].flatMap((age) => ["学", "校"].map((id) => ({
       ids: [id],
       word: "",
       session: 0,
-      at: Date.now() - 86400000,
+      at: Date.now() - age,
       answers: [true],
-    })),
+    }))),
   });
   await login(page, account);
   await open();
@@ -188,8 +221,11 @@ try {
   await page.getByText("校", { exact: true }).waitFor();
   await click("Không nhớ");
   await click("Tiếp tục");
-  await page.getByText("Bạn nhớ 1/2 chữ").waitFor();
+  await waiting.waitFor();
   assert.deepEqual((await profile()).events.at(-1).answers, [true, false]);
+  await click("Về hôm nay");
+  await click("Thống kê");
+  await page.getByText("50% · 1/2", { exact: true }).filter({ visible: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log("Tablet compound grading passed");
 } finally {

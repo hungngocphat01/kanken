@@ -1,11 +1,13 @@
 import {
   catalog,
   grade,
+  isLearning,
   learner,
   retrieve,
   type Compound,
   type Mode,
 } from "./retrieve.ts";
+import { State } from "ts-fsrs";
 export type Entry = {
   id: string;
   hv: string;
@@ -32,7 +34,7 @@ export type Settings = {
   revisit: boolean;
   mode: Mode;
 };
-export type Task = { ids: string[]; word: string };
+export type Task = { ids: string[]; word: string; retry?: true };
 export type Answer = boolean | "bury" | "mastered";
 type Result = Task & { session: number; at: number; answers: Answer[] };
 export type Progress = {
@@ -46,6 +48,7 @@ export type Progress = {
 };
 export function restore(p: Progress) {
   const user = learner();
+  const graduated = new Map<string, number>();
   for (const e of p.events) {
     const ids: string[] = [];
     const answers: boolean[] = [];
@@ -64,7 +67,11 @@ export function restore(p: Progress) {
       ids.push(id);
       answers.push(answer);
     });
-    if (ids.length)
+    if (ids.length) {
+      const learning = ids.filter((id) => {
+        const state = user.cards.get(id)?.state;
+        return state === undefined || state === State.Learning;
+      });
       grade(
         user,
         e.session,
@@ -73,12 +80,63 @@ export function restore(p: Progress) {
         ids,
         answers,
       );
+      for (const id of learning) {
+        if (user.cards.get(id)!.state === State.Review) graduated.set(id, e.at);
+      }
+    }
   }
-  return user;
+  return { ...user, graduated };
 }
 
 function midnight(now: Date) {
   return new Date(now).setHours(0, 0, 0, 0);
+}
+
+function pendingLearning(p: Progress, user = restore(p)) {
+  const rated = new Set(
+    user.reviews.filter((r) => r.session === p.session).map((r) => r.id),
+  );
+  const queued = new Set(p.queue.flatMap((task) => task.ids));
+  return [...user.cards]
+    .filter(
+      ([id, card]) =>
+        rated.has(id) &&
+        !queued.has(id) &&
+        !user.deferred.has(id) &&
+        isLearning(card),
+    )
+    .sort((a, b) => +a[1].due - +b[1].due);
+}
+
+export function nextLearning(p: Progress) {
+  return pendingLearning(p)[0]?.[1].due ?? null;
+}
+
+export function sessionCounts(p: Progress) {
+  const user = restore(p);
+  const waiting = pendingLearning(p, user);
+  const counts = { new: 0, learning: waiting.length, review: 0 };
+  for (const id of new Set(p.queue.flatMap((task) => task.ids))) {
+    const card = user.cards.get(id);
+    if (!card) counts.new++;
+    else if (isLearning(card)) counts.learning++;
+    else counts.review++;
+  }
+  return counts;
+}
+
+export function resumeLearning(p: Progress, now: Date): Progress {
+  if (p.partial?.length || p.practicing || p.queue[0]?.retry) return p;
+  const next = pendingLearning(p)[0];
+  if (!next || next[1].due > now) return p;
+  return { ...p, queue: [{ ids: [next[0]], word: "", retry: true }, ...p.queue] };
+}
+
+export function graduatedToday(p: Progress, now: Date, user = restore(p)) {
+  const start = midnight(now);
+  return [...user.graduated]
+    .filter(([, at]) => at >= start && at <= +now)
+    .map(([id]) => id);
 }
 function allowance(p: Progress, start: number) {
   const seen = new Set<string>();
@@ -122,6 +180,9 @@ export function plan(index: Index, p: Progress, now: Date) {
     ...next,
     today,
     extra,
+    learning: [...user.cards.values()].filter(isLearning).length,
+    graduated: graduatedToday(p, now, user),
+    nextLearning: pendingLearning(p, user)[0]?.[1].due ?? null,
     upcoming: future.length ? new Date(Math.min(...future)) : null,
   };
 }
@@ -155,11 +216,12 @@ export function reopen(p: Progress): Progress {
   const previous = p.events.at(-1);
   if (!previous || previous.session !== p.session)
     throw Error("No previous exercise");
-  const { ids, word } = previous;
+  const { ids, word, retry } = previous;
+  const queue = p.queue[0]?.retry ? p.queue.slice(1) : p.queue;
   return {
     ...p,
     ...(ids.length > 1 ? { partial: previous.answers.slice(0, -1) } : {}),
     events: p.events.slice(0, -1),
-    queue: [{ ids, word }, ...p.queue],
+    queue: [{ ids, word, ...(retry ? { retry } : {}) }, ...queue],
   };
 }

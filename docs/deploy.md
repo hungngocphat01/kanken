@@ -51,7 +51,7 @@ For a 502, verify that the tunnel origin is `http://webserver:3000`, that both s
 
 From the running Kanken container, create an account with `node scripts/account.ts USERNAME`. From the Compose checkout, run `docker compose exec kanken node scripts/account.ts USERNAME`. The password prompt hides input and the command uses the database URL already in the container environment.
 
-The header's **Đổi mật khẩu** link opens the account password form. The learner enters their current password and confirms the new one. Completing the change rotates this browser's session and signs out other sessions. Pending study progress on those devices is available again after signing in with the new password.
+Choose **Đổi mật khẩu** from the username dropdown to open the account password form. The learner enters their current password and confirms the new one. Completing the change rotates this browser's session and signs out other sessions. Pending study progress on those devices is available again after signing in with the new password.
 
 ## Updates and migration
 

@@ -22,6 +22,8 @@ try {
       ({ name }) => name === "kanken_session",
     )?.value;
   const previous = await cookie();
+  assert.equal(await current.getByRole("link", { name: "Đổi mật khẩu" }).isVisible(), false);
+  await current.getByText(account.username, { exact: true }).click();
   await current.getByRole("link", { name: "Đổi mật khẩu" }).click();
   const next = randomUUID();
   const submit = async (password, confirm = next) => {

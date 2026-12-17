@@ -6,6 +6,7 @@ const task = z.object({
     .min(1)
     .max(2),
   word: z.string().max(80),
+  retry: z.literal(true).optional(),
 });
 const timestamp = z.number().int().min(0).max(8640000000000000);
 const result = task

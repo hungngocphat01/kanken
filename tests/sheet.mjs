@@ -26,6 +26,20 @@ try {
     } else await click("Nhớ");
   }
   for (let i = 0; i < 3; i++) await click("Để buổi sau");
+  const ratedAt = Date.now();
+  await page.getByRole("heading", { name: "Chờ đến lượt ôn tiếp theo" }).waitFor();
+  const counters = page.getByRole("group", { name: "Tiến độ buổi học" });
+  assert.match(await counters.innerText(), /Chữ mới\s*0\s*Đang học\s*2\s*Cần ôn\s*0/);
+  await page.clock.setFixedTime(ratedAt + 121000);
+  await click("Xem đáp án");
+  await click("Nhớ");
+  await page.getByRole("heading", { name: "Chờ đến lượt ôn tiếp theo" }).waitFor();
+  await page.clock.setFixedTime(ratedAt + 13 * 60000);
+  for (let i = 0; i < 2; i++) {
+    await click("Xem đáp án");
+    await click("Nhớ");
+  }
+  assert.match(await counters.innerText(), /Chữ mới\s*0\s*Đang học\s*0\s*Cần ôn\s*0/);
   const snapshot = async () => await progress(page, account);
   const before = await snapshot();
   const practice = button("Luyện chữ này");
@@ -45,7 +59,9 @@ try {
   assert.ok(
     alpha.slice(0, 5).every((a, i) => a > 0 && (!i || a < alpha[i - 1])),
   );
-  assert.ok(alpha[5] > 0 && alpha.slice(6).every((n) => !n));
+  assert.ok(alpha[4] > 0 && alpha[4] <= 0.05);
+  assert.equal(alpha[5], alpha[4]);
+  assert.ok(alpha.slice(6).every((n) => !n));
   const first = await cells.first().boundingBox();
   const sixth = await cells.nth(5).boundingBox();
   assert.ok(sixth.y > first.y && sixth.x === first.x);
@@ -71,11 +87,31 @@ try {
   assert.ok((await bottom.boundingBox()).y >= paper.y + paper.height);
   await topButton("Thu nhỏ").click();
   assert.ok((await cells.first().boundingBox()).width < first.width);
+  const zoomedOut = await cells.first().boundingBox();
+  await viewport.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.ok((await cells.first().boundingBox()).x < zoomedOut.x);
   await bottomButton("Thu nhỏ").click();
   await topButton("Thu nhỏ").click();
   assert.ok(await bottomButton("Thu nhỏ").isDisabled());
   assert.equal(await bottomButton("Vừa trang").textContent(), "50%");
   await bottomButton("Vừa trang").click();
+  await viewport.focus();
+  await page.keyboard.press("ArrowDown");
+  assert.ok((await cells.first().boundingBox()).y < first.y);
+  await topButton("Vừa trang").click();
+  const input = await page.context().newCDPSession(page);
+  await topButton("Dùng ngón tay").click();
+  for (const [type, points] of [
+    ["touchStart", [{ x: first.x + 30, y: first.y + 40 }]],
+    ["touchMove", [{ x: first.x + 90, y: first.y + 40 }]],
+    ["touchEnd", []],
+  ])
+    await input.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  assert.ok((await cells.first().boundingBox()).x > first.x);
+  assert.ok(await topButton("Hoàn tác nét").isDisabled());
+  await topButton("Dùng ngón tay").click();
+  await topButton("Vừa trang").click();
   await topButton("Phóng to").click();
   await topButton("Phóng to").click();
   const beforePan = await cells.first().boundingBox();
@@ -83,7 +119,6 @@ try {
   await page.keyboard.press("ArrowRight");
   assert.ok((await cells.first().boundingBox()).x < beforePan.x);
   await topButton("Vừa trang").click();
-  const input = await page.context().newCDPSession(page);
   const touch = (type, delta) =>
     input.send("Input.dispatchTouchEvent", {
       type,
@@ -172,6 +207,13 @@ try {
   assert.ok(await topButton("Xóa trang").isEnabled());
   await bottomButton("Xóa trang").click();
   assert.ok(await topButton("Xóa trang").isDisabled());
+  await click("Quay lại");
+  assert.deepEqual(await snapshot(), before);
+  await click("Về hôm nay");
+  await click("Luyện chữ đã học hôm nay");
+  assert.equal(await practice.count(), 2);
+  await practice.first().click();
+  assert.equal(await cells.count(), 10);
   await click("Quay lại");
   assert.deepEqual(await snapshot(), before);
   assert.deepEqual(errors, []);

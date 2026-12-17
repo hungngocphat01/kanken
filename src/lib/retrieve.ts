@@ -1,4 +1,4 @@
-import { createEmptyCard, fsrs, Rating, type Card } from "ts-fsrs";
+import { createEmptyCard, fsrs, Rating, State, type Card } from "ts-fsrs";
 type Ranked = { id: string; grade: number; band: number }[];
 export type Compound = {
   word: string;
@@ -33,6 +33,9 @@ export function learner() {
 }
 type Learner = ReturnType<typeof learner>;
 const scheduler = fsrs({ enable_fuzz: false });
+export function isLearning(card: Card) {
+  return card.state === State.Learning || card.state === State.Relearning;
+}
 export function grade(
   user: Learner,
   session: number,
@@ -317,6 +320,11 @@ export function retrieve(cat: Catalog, user: Learner, now: Date, opt: Options) {
     for (const id of [...due, ...selected.keys()]) {
       if (!used.has(id))
         add([id], opt.mode === "mixed" ? "single fallback" : "individual");
+    }
+  } else {
+    for (const id of due) {
+      if (!used.has(id) && isLearning(user.cards.get(id)!))
+        add([id], "learning retry");
     }
   }
   const introduced = [...used].filter((id) => selected.has(id));

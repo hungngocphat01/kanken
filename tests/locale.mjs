@@ -72,6 +72,10 @@ try {
   await fits();
   await button("Remembered").click();
   for (let i = 0; i < 4; i++) await button("Save for later").click();
+  await page.getByRole("heading", { name: "Waiting for the next review" }).waitFor();
+  await page.clock.setFixedTime(Date.now() + 11 * 60000);
+  await button("Reveal answer").click();
+  await button("Remembered").click();
   await page
     .getByRole("heading", { name: "You remembered 1/1 kanji" })
     .waitFor();

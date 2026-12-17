@@ -55,6 +55,7 @@ try {
     401,
   );
   await b.context().setOffline(true);
+  await b.getByText(account.username, { exact: true }).click();
   await b.getByRole("button", { name: "Tùy chọn" }).click();
   await b.getByLabel("Số chữ mới mỗi ngày").fill("11");
   await b.getByRole("button", { name: "Lưu thay đổi" }).click();
@@ -98,6 +99,7 @@ try {
     account.id,
   );
   assert.equal((await progress(b, account)).settings.budget, 11);
+  await a.getByText(account.username, { exact: true }).click();
   await a.getByRole("button", { name: "Tùy chọn" }).click();
   await a.getByLabel("Số chữ mới mỗi ngày").fill("12");
   await a.getByRole("button", { name: "Lưu thay đổi" }).click();

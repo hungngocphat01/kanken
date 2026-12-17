@@ -6,12 +6,17 @@ import {
   makeIndex,
   addExtra,
   begin,
+  graduatedToday,
+  nextLearning,
   plan,
   restore,
   submit,
   reopen,
+  resumeLearning,
+  sessionCounts,
   type Progress,
 } from "../src/lib/study.ts";
+import { progressSchema } from "../src/lib/progress-schema.ts";
 const index = makeIndex(
   JSON.parse(readFileSync("static/catalog.json", "utf8")),
 );
@@ -22,6 +27,55 @@ const initial: Progress = {
   session: -1,
 };
 const now = new Date(2026, 11, 16, 10);
+const minutes = (count: number) => new Date(+now + count * 60000);
+
+test("learning retries stay in the same session and do not spend more new slots", () => {
+  const started = begin(initial, [
+    { ids: ["学", "校"], word: "学校" },
+    { ids: ["人"], word: "" },
+  ]);
+  const first = submit(started, [false, true], now);
+  assert.deepEqual(sessionCounts(started), { new: 3, learning: 0, review: 0 });
+  assert.deepEqual(sessionCounts(first), { new: 1, learning: 2, review: 0 });
+  assert.equal(+nextLearning(first)!, +minutes(1));
+  assert.equal(resumeLearning(first, now), first);
+  const retry = resumeLearning(first, minutes(1));
+  assert.deepEqual(retry.queue[0], { ids: ["学"], word: "", retry: true });
+  assert.deepEqual(reopen(retry).queue, started.queue);
+  assert.deepEqual(sessionCounts(retry), sessionCounts(first));
+  assert.deepEqual(progressSchema.parse(retry), retry);
+  const second = submit(retry, [true], minutes(1));
+  const next = resumeLearning(second, minutes(10));
+  assert.deepEqual(next.queue[0].ids, ["校"]);
+  const afterSchool = submit(next, [true], minutes(10));
+  assert.deepEqual(graduatedToday(afterSchool, minutes(10)), ["校"]);
+  const last = submit(resumeLearning(afterSchool, minutes(11)), [true], minutes(11));
+  assert.deepEqual(graduatedToday(last, minutes(11)), ["校", "学"]);
+  assert.deepEqual(graduatedToday(last, new Date(2026, 11, 17)), []);
+  assert.equal(nextLearning(last), null);
+  assert.deepEqual(sessionCounts(last), { new: 1, learning: 0, review: 0 });
+  assert.equal(last.session, started.session);
+  assert.equal(plan(index, last, minutes(11)).today, 2);
+});
+
+test("a forgotten review can relearn as a singleton in word-only mode", () => {
+  const task = { ids: ["学"], word: "" };
+  const p = submit(begin(initial, [task]), [true], now);
+  const learned = submit(resumeLearning(p, minutes(10)), [true], minutes(10));
+  const due = restore(learned).cards.get("学")!.due;
+  const later = begin({ ...learned, settings: { ...learned.settings, mode: "compound", budget: 0 } }, [task]);
+  assert.deepEqual(sessionCounts(later), { new: 0, learning: 0, review: 1 });
+  const lapse = submit(later, [false], due);
+  const relearnAt = new Date(+due + 600000);
+  assert.equal(+nextLearning(lapse)!, +relearnAt);
+  assert.deepEqual(plan(index, lapse, relearnAt).exercises.map((e) => e.ids), [["学"]]);
+  const retried = resumeLearning(lapse, relearnAt);
+  const finished = submit(retried, [true], relearnAt);
+  assert.equal(nextLearning(finished), null);
+  assert.deepEqual(sessionCounts(finished), { new: 0, learning: 0, review: 0 });
+  assert.deepEqual(graduatedToday(finished, relearnAt), []);
+  assert.deepEqual(reopen(finished).queue, retried.queue);
+});
 test("resume only ungraded prompts and spend the daily budget once", () => {
   let p = begin(initial, plan(index, initial, now).exercises);
   assert.equal(p.queue.length, 5);

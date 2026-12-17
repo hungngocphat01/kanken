@@ -4,11 +4,12 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Check from "@lucide/svelte/icons/check";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+  import ChartColumn from "@lucide/svelte/icons/chart-column";
   import X from "@lucide/svelte/icons/x";
   import Plus from "@lucide/svelte/icons/plus";
   import Clock3 from "@lucide/svelte/icons/clock-3";
   import AppBar from "$lib/AppBar.svelte";
+  import Analytics from "$lib/Analytics.svelte";
   import Brand from "$lib/Brand.svelte";
   import IconButton from "$lib/IconButton.svelte";
   import Dialog from "$lib/Dialog.svelte";
@@ -29,6 +30,10 @@
     plan,
     submit,
     reopen,
+    nextLearning,
+    resumeLearning,
+    graduatedToday,
+    sessionCounts,
     type Index,
     type Progress,
     type Settings,
@@ -47,7 +52,15 @@
   let conflict = $state<{ localAt: string; cloud: Snapshot }>();
   let syncError = $state<SyncError>("server");
   let exiting = $state(false);
-  type Page = "grade" | "goal" | "home" | "practice" | "done";
+  type Page =
+    | "grade"
+    | "goal"
+    | "home"
+    | "practice"
+    | "waiting"
+    | "done"
+    | "analytics"
+    | "todayPractice";
   const samples = [
     "山 川 日",
     "春 海 時",
@@ -79,7 +92,7 @@
 
   function closeWorksheet() {
     sheet = "";
-    tick().then(() => worksheetOpener.focus({ preventScroll: true }));
+    tick().then(() => worksheetOpener?.focus({ preventScroll: true }));
   }
   let nib = $state(10);
   let tool = $state<InkTool>("pen");
@@ -105,6 +118,15 @@
   let planned = $derived(
     index && p && page === "home" ? plan(index, p, now) : null,
   );
+  let waitingUntil = $derived(page === "waiting" && p ? nextLearning(p) : null);
+  let counts = $derived(
+    p && (page === "practice" || page === "waiting" || page === "done")
+      ? sessionCounts(p)
+      : null,
+  );
+  let todayPractice = $derived(
+    page === "todayPractice" && p ? graduatedToday(p, now) : [],
+  );
   let results = $derived(
     p?.events.filter((e) => e.session === p!.session) ?? [],
   );
@@ -115,11 +137,22 @@
   );
 
   function enterSession() {
-    if (!active) {
-      const drafts = new Array<Attempt>(results.length);
-      attempts = drafts.concat(p!.queue.map((task) => new Attempt(task)));
-      if (p!.practicing || p!.partial?.length)
-        attempts[results.length].revealed = true;
+    const task = p!.queue[0];
+    if (!task) {
+      go(nextLearning(p!) ? "waiting" : "done");
+      return;
+    }
+    const saved = active?.task;
+    if (
+      saved?.word !== task.word ||
+      saved?.retry !== task.retry ||
+      saved?.ids.join("") !== task.ids.join("")
+    ) {
+      const drafts = attempts.slice(0, results.length);
+      const attempt = new Attempt(task);
+      attempt.revealed = !!(p!.practicing || p!.partial?.length);
+      drafts[results.length] = attempt;
+      attempts = drafts;
     }
     go("practice");
   }
@@ -133,17 +166,24 @@
       return;
     }
     if (!canBack || !p) return;
-    if (persist(reopen(p))) go("practice");
+    if (persist(reopen(p))) enterSession();
   }
-  let outcomes = $derived(
+  let answers = $derived(
     results.flatMap((e) => e.ids.map((id, i) => ({ id, ok: e.answers[i] }))),
   );
+  let outcomes = $derived.by(() => {
+    const first = new Map<string, (typeof answers)[number]>();
+    for (const answer of answers) {
+      if (!first.has(answer.id)) first.set(answer.id, answer);
+    }
+    return [...first.values()];
+  });
   let missed = $derived(outcomes.filter((x) => x.ok === false));
   let graded = $derived(
     outcomes.filter((x) => typeof x.ok === "boolean").length,
   );
-  let buried = $derived(outcomes.filter((x) => x.ok === "bury").length);
-  let mastered = $derived(outcomes.filter((x) => x.ok === "mastered").length);
+  let buried = $derived(answers.filter((x) => x.ok === "bury").length);
+  let mastered = $derived(answers.filter((x) => x.ok === "mastered").length);
   let setup = $derived(page === "grade" || page === "goal" || page === "home");
   function go(to: Page) {
     if (to !== "practice") showLabels = false;
@@ -159,6 +199,7 @@
     });
   }
   function loadProgress(progress: Progress | null) {
+    sheet = "";
     attempts = [];
     p = progress ?? undefined;
     draft = { ...defaults, ...p?.settings };
@@ -224,7 +265,15 @@
       .then((r) => r.json())
       .then((data) => (index = makeIndex(data)))
       .catch(() => (error = "catalogError"));
-    const timer = setInterval(() => (now = new Date()), 10000);
+    const timer = setInterval(() => {
+      const date = new Date();
+      if (!waitingUntil && +date - +now < 10000) return;
+      now = date;
+      if (p && waitingUntil && waitingUntil <= now) {
+        const next = resumeLearning(p, now);
+        if (next !== p && persist(next)) enterSession();
+      }
+    }, 1000);
     return () => {
       window.removeEventListener("online", reconnect);
       window.removeEventListener("focus", reconnect);
@@ -265,26 +314,62 @@
       persist({ ...p!, partial: answers, practicing: false });
       return;
     }
-    const next = submit(p!, answers, new Date());
-    if (persist(next)) go(next.queue.length ? "practice" : "done");
+    const date = new Date();
+    const next = resumeLearning(submit(p!, answers, date), date);
+    if (persist(next)) enterSession();
   }
   function start() {
     if (!p || !planned) return;
     if (!p.queue.length) {
-      if (!persist(begin(p, planned.exercises))) return;
-      attempts = [];
-      explainTools();
+      if (planned.nextLearning) {
+        const next = resumeLearning(p, new Date());
+        if (next !== p && !persist(next)) return;
+      } else {
+        if (!persist(begin(p, planned.exercises))) return;
+        attempts = [];
+        explainTools();
+      }
     }
     enterSession();
   }
   function changeMode(mode: Mode) {
     if (p) persist({ ...p, settings: { ...p.settings, mode } });
   }
+  function editOptions() {
+    if (!p) return;
+    draft = { ...p.settings };
+    go("goal");
+  }
   function toggle() {
     fingerEnabled = !fingerEnabled;
     localStorage.setItem("kanken.finger", String(fingerEnabled));
   }
 </script>
+
+{#snippet counters()}
+  {#if counts}
+    <div class="session-counters" role="group" aria-label={m.sessionProgress}>
+      {#each ([["new", m.counterNew], ["learning", m.counterLearning], ["review", m.counterReview]] as const) as [kind, label]}
+        <span class={kind} title={label}>
+          <span class="sr-only">{label} </span>{f.number(counts[kind])}
+        </span>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet openSheet(id: string)}
+  <button
+    type="button"
+    class="button result-practice"
+    onclick={(event) => {
+      worksheetOpener = event.currentTarget;
+      sheet = id;
+    }}
+  >
+    <PenLine size={16} aria-hidden="true" />{m.worksheetFor}
+  </button>
+{/snippet}
 
 {#if error}<div class="notice error" role="alert">{m[error]}</div>{/if}
 {#if conflict}
@@ -335,7 +420,9 @@
   </main>
 {:else if setup}
   <div class="shell">
-    <AppBar username={data.user.username} {logout} />
+    <AppBar username={data.user.username} {logout}
+      options={page === "home" && p ? editOptions : undefined}
+    />
     <main class="page-container" id="main-content" tabindex="-1">
       {#if page === "goal" || (page === "grade" && p)}
         <button
@@ -479,7 +566,9 @@
           </section>
         {:else if p && planned}
           {@const readyToStudy =
-            p.queue.length > 0 || planned.exercises.length > 0}
+            p.queue.length > 0 ||
+            !!planned.nextLearning ||
+            planned.exercises.length > 0}
           {@const noPair =
             !readyToStudy &&
             p.settings.mode === "compound" &&
@@ -498,6 +587,10 @@
                 </span>
                 <h2>
                   {#if p.queue.length}{m.remaining(p.queue.length)}
+                  {:else if planned.nextLearning}
+                    {planned.nextLearning <= now
+                      ? m.dueNow
+                      : m.upcoming(timeLeft(planned.nextLearning, now, m))}
                   {:else if noPair}{m.noPair}
                   {:else if !readyToStudy}{m.dailyDone}
                   {:else if planned.counts.reviews}{m.due(
@@ -518,9 +611,12 @@
                   ></progress>
                 </div>
               {/if}
+              {#if planned.learning || planned.graduated.length}
+                <p>{m.learningCount(planned.learning)} · {m.graduatedCount(planned.graduated.length)}</p>
+              {/if}
               {#if readyToStudy}
                 <button type="button" class="button primary" onclick={start}>
-                  {p.queue.length ? m.next : m.start}<ArrowRight
+                  {p.queue.length || planned.nextLearning ? m.next : m.start}<ArrowRight
                     size={18}
                     aria-hidden="true"
                   />
@@ -535,13 +631,18 @@
                 </button>
               {/if}
             </div>
-            {#if planned.upcoming}
+            {#if planned.upcoming && !planned.nextLearning}
               <div class="next-review">
                 <Clock3 size={18} aria-hidden="true" />
                 <span>{m.upcoming(timeLeft(planned.upcoming, now, m))}</span>
               </div>
             {/if}
             <div class="today-actions">
+              {#if planned.graduated.length}
+                <button type="button" class="button secondary" onclick={() => go("todayPractice")}>
+                  <PenLine size={18} aria-hidden="true" />{m.practiceToday}
+                </button>
+              {/if}
               <button
                 type="button"
                 class="button secondary"
@@ -555,12 +656,9 @@
               <button
                 type="button"
                 class="button secondary"
-                onclick={() => {
-                  draft = { ...p!.settings };
-                  go("goal");
-                }}
+                onclick={() => go("analytics")}
               >
-                <SlidersHorizontal size={17} aria-hidden="true" />{m.settings}
+                <ChartColumn size={18} aria-hidden="true" />{m.analytics}
               </button>
             </div>
           </section>
@@ -616,12 +714,7 @@
         value={results.length}
         max={results.length + p.queue.length}
       ></progress>
-      <span
-        class="session-count"
-        title={syncStatus === "pending" ? m.pending : undefined}
-      >
-        {f.fraction(results.length + 1, results.length + p.queue.length)}
-      </span>
+      {@render counters()}
       <IconButton label={m.showTools} onclick={explainTools}>
         <Info size={21} />
       </IconButton>
@@ -652,6 +745,55 @@
       />
     {/key}
   </main>
+{:else if page === "waiting" && waitingUntil}
+  <main class="page-container summary" id="main-content" tabindex="-1">
+    <section class="page-stack">
+      <header class="summary-bar">
+        <IconButton label={m.previous} disabled={!canBack} onclick={previous}>
+          <ArrowLeft size={22} />
+        </IconButton>
+        <Brand />
+      </header>
+      <div class="page-heading">
+        {@render counters()}
+        <h1 tabindex="-1">{m.learningPause}</h1>
+        <p>{m.upcoming(timeLeft(waitingUntil, now, m))}</p>
+      </div>
+      <div class="page-actions">
+        <button type="button" class="button secondary" onclick={() => go("home")}>
+          {m.goHome}
+        </button>
+      </div>
+    </section>
+  </main>
+{:else if page === "analytics" && p}
+  <main class="page-container" id="main-content" tabindex="-1">
+    <section class="page-stack">
+      <header class="summary-bar">
+        <IconButton label={m.goHome} onclick={() => go("home")}><ArrowLeft size={22} /></IconButton>
+        <Brand />
+      </header>
+      <Analytics progress={p} {now} />
+    </section>
+  </main>
+{:else if page === "todayPractice" && index}
+  <main class="page-container summary" id="main-content" tabindex="-1" inert={!!sheet}>
+    <section class="page-stack">
+      <header class="summary-bar">
+        <IconButton label={m.goHome} onclick={() => go("home")}><ArrowLeft size={22} /></IconButton>
+        <Brand />
+      </header>
+      <div class="page-heading"><h1 tabindex="-1">{m.practiceToday}</h1></div>
+      <div class="panel result-list">
+        {#each todayPractice as id (id)}
+          <div class="result-row">
+            <div><strong class="result-kanji" lang="ja">{id}</strong> {index.chars.get(id)?.hv}</div>
+            {@render openSheet(id)}
+          </div>
+        {/each}
+      </div>
+    </section>
+  </main>
 {:else if page === "done" && index}
   <main class="page-container summary" id="main-content" tabindex="-1">
     <section class="page-stack" inert={!!sheet}>
@@ -662,6 +804,7 @@
         <Brand />
       </header>
       <div class="page-heading results-heading">
+        {@render counters()}
         <p class="eyebrow">
           <Check size={17} aria-hidden="true" />{m.finished(results.length)}
         </p>
@@ -691,16 +834,7 @@
                       {c.example} · {c.reading}<br />{c.on}　{c.kun}
                     </p>
                   </details>
-                  <button
-                    type="button"
-                    class="button result-practice"
-                    onclick={(event) => {
-                      worksheetOpener = event.currentTarget;
-                      sheet = c.id;
-                    }}
-                  >
-                    <PenLine size={16} aria-hidden="true" />{m.worksheetFor}
-                  </button>
+                  {@render openSheet(c.id)}
                 </div>
               {/each}
             </div>
@@ -713,16 +847,16 @@
         </button>
       </div>
     </section>
-    {#if sheet}
-      <Worksheet
-        character={sheet}
-        bind:tool
-        bind:smoothing
-        bind:nib
-        {fingerEnabled}
-        {toggle}
-        close={closeWorksheet}
-      />
-    {/if}
   </main>
+{/if}
+{#if sheet}
+  <Worksheet
+    character={sheet}
+    bind:tool
+    bind:smoothing
+    bind:nib
+    {fingerEnabled}
+    {toggle}
+    close={closeWorksheet}
+  />
 {/if}

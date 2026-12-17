@@ -89,6 +89,13 @@ try {
   assert.equal(await slider("Kích thước ô").inputValue(), "65");
   for (let i = 0; i < 4; i++) await click("Để buổi sau");
   await click("Về hôm nay");
+  await open();
+  await click("Tiếp tục");
+  await page.getByRole("heading", { name: "Chờ đến lượt ôn tiếp theo" }).waitFor();
+  await page.clock.setFixedTime(Date.now() + 11 * 60000);
+  await click("Xem đáp án");
+  await click("Nhớ");
+  await click("Về hôm nay");
   await click("Bắt đầu luyện viết");
   assert.match(await labels(), /Cài đặt bút/);
   console.log(

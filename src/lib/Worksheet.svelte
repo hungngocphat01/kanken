@@ -35,7 +35,7 @@
   let m = $derived(locale.messages);
   let f = $derived(locale.format);
   let heading: HTMLHeadingElement;
-  const opacity = [0.42, 0.32, 0.23, 0.15, 0.08, 0.32, 0, 0, 0, 0];
+  const opacity = [0.42, 0.23, 0.13, 0.075, 0.045, 0.045, 0, 0, 0, 0];
   const minScale = 0.5;
   const maxScale = 10;
   const ink: Stroke[][] = opacity.map(() => []);
@@ -64,9 +64,8 @@
     y = (height - 2 * unit) / 2;
   }
   function clamp(position: number, span: number, available: number) {
-    return span <= available
-      ? (available - span) / 2
-      : Math.min(0, Math.max(available - span, position));
+    const visible = Math.min(cell, span / 2, available / 2);
+    return Math.min(available - visible, Math.max(visible - span, position));
   }
   function zoom(
     next: number,
