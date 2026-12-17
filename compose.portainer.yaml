@@ -5,12 +5,23 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: "${DATABASE_URL:?Set the PostgreSQL connection URL}"
-      ORIGIN: "${KANKEN_ORIGIN:?Set the public https origin}"
+      ORIGIN: "${KANKEN_ORIGIN:?Set the public HTTPS origin}"
       HOST: "0.0.0.0"
       PORT: "3000"
       BODY_SIZE_LIMIT: "16M"
-      ADDRESS_HEADER: "X-Forwarded-For"
-      XFF_DEPTH: "1"
+      ADDRESS_HEADER: "CF-Connecting-IP"
+    networks:
+      - reverse_proxy
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.1
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN for the existing tunnel}"
+    restart: unless-stopped
+    depends_on:
+      kanken:
+        condition: service_healthy
     networks:
       - reverse_proxy
 

@@ -19,11 +19,9 @@ With a host-level proxy, leave Kanken bound to loopback, set `KANKEN_ORIGIN` to 
 
 In a **Docker Standalone** environment, create a stack using **Repository**. Set the repository URL to `https://github.com/hungngocphat01/kanken.git` and the reference to `refs/heads/main`. Configure repository read access if needed. Portainer checks out the source on the deployment server and builds Kanken using the root Dockerfile. Use **Pull and redeploy**, or enable GitOps updates, to rebuild when the repository changes. [Portainer Git stacks](https://docs.portainer.io/user/docker/stacks/add)
 
-For an existing containerized Caddy proxy, set **Compose path** to `compose.portainer.yaml`. Set `KANKEN_ORIGIN`, `CADDY_NETWORK` (the existing proxy network), and `DATABASE_URL` in the stack environment. The proxy upstream is `kanken:3000`. The stack publishes no host port.
-
 ## Portainer with Cloudflare Tunnel and Caddy
 
-Use [compose.portainer.tunnel.yaml](../compose.portainer.tunnel.yaml) for Docker Standalone and an existing **remotely managed** Cloudflare Tunnel. Traffic flows from Cloudflare HTTPS to `cloudflared`, then to the internal Caddy listener, then to `kanken:3000`.
+Use [compose.portainer.yaml](../compose.portainer.yaml) for Docker Standalone and an existing **remotely managed** Cloudflare Tunnel. Traffic flows from Cloudflare HTTPS to `cloudflared`, then to the internal Caddy listener, then to `kanken:3000`.
 
 ### 1. Find Caddy's Docker network
 
@@ -49,7 +47,7 @@ For the tunnel you created, add a published application route for the public hos
 
 ### 4. Deploy the Portainer stack
 
-Use the Git stack settings above and set **Compose path** to `compose.portainer.tunnel.yaml`. Set these variables in the stack environment:
+Use the Git stack settings above and set **Compose path** to `compose.portainer.yaml`. Set these variables in the stack environment:
 
 | Variable | Value |
 | --- | --- |

@@ -30,4 +30,4 @@ For a remote server without a web proxy, forward the port over SSH and open the 
 ssh -N -L 3000:127.0.0.1:3000 user@server
 ```
 
-For an existing HTTPS reverse proxy or Portainer with Caddy or Cloudflare Tunnel, see [deployment](docs/deploy.md). See the [developer setup](docs/development.md) for running outside Docker.
+For an existing HTTPS reverse proxy or Portainer with Cloudflare Tunnel and Caddy, see [deployment](docs/deploy.md). See the [developer setup](docs/development.md) for running outside Docker.
