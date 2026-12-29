@@ -19,7 +19,9 @@
   import { Attempt } from "$lib/attempt.svelte";
   import Info from "@lucide/svelte/icons/info";
   import Worksheet from "$lib/Worksheet.svelte";
+  import { drawPracticeItem } from "$lib/worksheet";
   import PenLine from "@lucide/svelte/icons/pen-line";
+  import NotebookPen from "@lucide/svelte/icons/notebook-pen";
   import Practice from "$lib/Practice.svelte";
   import { INK_TOOLS, type InkTool } from "$lib/ink";
   import {
@@ -112,6 +114,13 @@
   let index = $state.raw<Index>();
   let p = $state.raw<Progress>();
   let now = $state(new Date());
+  let todayDate = $derived(
+    new Intl.DateTimeFormat(locale.language, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }).format(now),
+  );
   let error = $state<"profileError" | "catalogError" | "logoutBlocked" | "">(
     "",
   );
@@ -437,6 +446,9 @@
         {#if page === "grade"}
           <section class="page-stack">
             <div class="page-heading">
+              <div class="step-track" aria-hidden="true">
+                <span class="active"></span><span></span>
+              </div>
               <p class="eyebrow">{m.setupStep(1)}</p>
               <h1 tabindex="-1">{m.gradeTitle}</h1>
               <p>{m.gradeIntro}</p>
@@ -472,7 +484,12 @@
         {:else if page === "goal"}
           <section class="page-stack">
             <div class="page-heading">
-              {#if !p}<p class="eyebrow">{m.setupStep(2)}</p>{/if}
+              {#if !p}
+                <div class="step-track" aria-hidden="true">
+                  <span class="active"></span><span class="active"></span>
+                </div>
+                <p class="eyebrow">{m.setupStep(2)}</p>
+              {/if}
               <h1 tabindex="-1">{p ? m.settings : m.rhythm}</h1>
               {#if !p}<p>{m.rhythmIntro(draft.grade)}</p>{/if}
             </div>
@@ -576,16 +593,17 @@
               Object.keys(planned.selected).length > 0)}
           {@const target = p.settings.budget + planned.extra}
           <section class="page-stack today">
-            <div class="page-heading"><h1 tabindex="-1">{m.today}</h1></div>
+            <div class="page-heading today-heading">
+              <p class="today-date">{todayDate}</p>
+              <h1 tabindex="-1">{m.today}</h1>
+            </div>
             <div class="panel today-card">
-              <div class="today-status">
-                <span class="status-icon">
+              <div class="today-hero">
+                <h2 class="today-headline">
                   {#if !readyToStudy && !noPair}<Check
-                      size={23}
+                      size={22}
                       aria-hidden="true"
-                    />{:else}<PenLine size={22} aria-hidden="true" />{/if}
-                </span>
-                <h2>
+                    />{/if}
                   {#if p.queue.length}{m.remaining(p.queue.length)}
                   {:else if planned.nextLearning}
                     {planned.nextLearning <= now
@@ -598,67 +616,103 @@
                     )}
                   {:else}{m.newCards(planned.counts.new)}{/if}
                 </h2>
+                {#if readyToStudy}
+                  <button type="button" class="button primary" onclick={start}>
+                    {p.queue.length || planned.nextLearning ? m.next : m.start}<ArrowRight
+                      size={18}
+                      aria-hidden="true"
+                    />
+                  </button>
+                {:else if noPair}
+                  <button
+                    type="button"
+                    class="button primary"
+                    onclick={() => changeMode("mixed")}
+                  >
+                    {m.switchMixed}
+                  </button>
+                {/if}
               </div>
-              {#if target}
-                <div class="daily-progress">
-                  <p id="daily-progress-label">
-                    {m.dailyProgress(planned.today, target)}
-                  </p>
-                  <progress
-                    aria-labelledby="daily-progress-label"
-                    value={planned.today}
-                    max={target}
-                  ></progress>
+              {#if target || planned.learning || planned.graduated.length || (planned.upcoming && !planned.nextLearning)}
+                <div class="today-summary">
+                  {#if target}
+                    <div class="daily-progress">
+                      <p id="daily-progress-label">
+                        {m.dailyProgress(planned.today, target)}
+                      </p>
+                      <progress
+                        aria-labelledby="daily-progress-label"
+                        value={planned.today}
+                        max={target}
+                      ></progress>
+                    </div>
+                  {/if}
+                  {#if planned.learning || planned.graduated.length}
+                    <p class="today-meta">
+                      <span>{m.learningCount(planned.learning)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{m.graduatedCount(planned.graduated.length)}</span>
+                    </p>
+                  {/if}
+                  {#if planned.upcoming && !planned.nextLearning}
+                    <p class="next-review">
+                      <Clock3 size={16} aria-hidden="true" />
+                      <span>{m.upcoming(timeLeft(planned.upcoming, now, m))}</span>
+                    </p>
+                  {/if}
                 </div>
               {/if}
-              {#if planned.learning || planned.graduated.length}
-                <p>{m.learningCount(planned.learning)} · {m.graduatedCount(planned.graduated.length)}</p>
-              {/if}
-              {#if readyToStudy}
-                <button type="button" class="button primary" onclick={start}>
-                  {p.queue.length || planned.nextLearning ? m.next : m.start}<ArrowRight
-                    size={18}
-                    aria-hidden="true"
-                  />
-                </button>
-              {:else if noPair}
+            </div>
+            <div class="panel today-list">
+              {#if planned.graduated.length}
                 <button
                   type="button"
-                  class="button primary"
-                  onclick={() => changeMode("mixed")}
+                  class="button today-row"
+                  onclick={() => go("todayPractice")}
                 >
-                  {m.switchMixed}
+                  <PenLine size={18} aria-hidden="true" />
+                  <span class="today-row-label">{m.practiceToday}</span>
+                  <ChevronRight class="today-row-chevron" size={17} aria-hidden="true" />
                 </button>
               {/if}
-            </div>
-            {#if planned.upcoming && !planned.nextLearning}
-              <div class="next-review">
-                <Clock3 size={18} aria-hidden="true" />
-                <span>{m.upcoming(timeLeft(planned.upcoming, now, m))}</span>
-              </div>
-            {/if}
-            <div class="today-actions">
-              {#if planned.graduated.length}
-                <button type="button" class="button secondary" onclick={() => go("todayPractice")}>
-                  <PenLine size={18} aria-hidden="true" />{m.practiceToday}
+              {#if index}
+                <button
+                  type="button"
+                  class="button today-row"
+                  onclick={(event) => {
+                    worksheetOpener = event.currentTarget;
+                    const first =
+                      planned.graduated[0] ??
+                      drawPracticeItem(index!, "", "char")?.text ??
+                      "学";
+                    sheet = first;
+                  }}
+                >
+                  <NotebookPen size={18} aria-hidden="true" />
+                  <span class="today-row-label">{m.freePractice}</span>
+                  <ChevronRight class="today-row-chevron" size={17} aria-hidden="true" />
                 </button>
               {/if}
               <button
                 type="button"
-                class="button secondary"
+                class="button today-row"
                 onclick={() => {
                   extra = 5;
                   dialog?.showModal();
                 }}
               >
-                <Plus size={18} aria-hidden="true" />{m.extra}
+                <Plus size={18} aria-hidden="true" />
+                <span class="today-row-label">{m.extra}</span>
+                <ChevronRight class="today-row-chevron" size={17} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                class="button secondary"
+                class="button today-row"
                 onclick={() => go("analytics")}
               >
-                <ChartColumn size={18} aria-hidden="true" />{m.analytics}
+                <ChartColumn size={18} aria-hidden="true" />
+                <span class="today-row-label">{m.analytics}</span>
+                <ChevronRight class="today-row-chevron" size={17} aria-hidden="true" />
               </button>
             </div>
           </section>
@@ -787,7 +841,10 @@
       <div class="panel result-list">
         {#each todayPractice as id (id)}
           <div class="result-row">
-            <div><strong class="result-kanji" lang="ja">{id}</strong> {index.chars.get(id)?.hv}</div>
+            <div class="today-kanji-row">
+              <strong class="result-kanji" lang="ja">{id}</strong>
+              <span class="result-hv">{index.chars.get(id)?.hv}</span>
+            </div>
             {@render openSheet(id)}
           </div>
         {/each}
@@ -826,13 +883,15 @@
                   <details>
                     <summary>
                       <strong class="result-kanji" lang="ja">{c.id}</strong>
-                      <span>{c.hv}</span>
+                      <span class="result-hv">{c.hv}</span>
                       <ChevronRight size={16} aria-hidden="true" />
                     </summary>
-                    <p>{c.meaning}</p>
-                    <p lang="ja">
-                      {c.example} · {c.reading}<br />{c.on}　{c.kun}
-                    </p>
+                    <div class="result-detail-body">
+                      <p>{c.meaning}</p>
+                      <p lang="ja">
+                        {c.example} · {c.reading}<br />{c.on}　{c.kun}
+                      </p>
+                    </div>
                   </details>
                   {@render openSheet(c.id)}
                 </div>
@@ -852,6 +911,7 @@
 {#if sheet}
   <Worksheet
     character={sheet}
+    {index}
     bind:tool
     bind:smoothing
     bind:nib

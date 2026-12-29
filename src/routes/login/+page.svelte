@@ -8,10 +8,12 @@
   let m = $derived(locale.messages);
 </script>
 
-<main class="page-container" id="main-content" tabindex="-1">
+<main class="page-container auth-page" id="main-content" tabindex="-1">
   <section class="page-stack">
-    <Brand />
-    <h1>{m.login}</h1>
+    <div class="auth-header">
+      <Brand size={44} wordmark />
+      <h1>{m.login}</h1>
+    </div>
     <form class="panel form-panel" method="POST" use:enhance>
       <label class="field">
         <span>{m.username}</span>
@@ -19,7 +21,9 @@
           name="username"
           autocomplete="username"
           autocapitalize="none"
+          autocorrect="off"
           spellcheck="false"
+          enterkeyhint="next"
           required
           maxlength="48"
         />
@@ -30,6 +34,7 @@
           type="password"
           name="password"
           autocomplete="current-password"
+          enterkeyhint="done"
           required
           maxlength="256"
         />

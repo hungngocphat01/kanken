@@ -72,8 +72,10 @@
   let confirmKnown = $state<HTMLDialogElement>();
   let canChoose = $derived(!practicing && (reveal || chars.length === 1));
   let writable = $derived(!reveal || practicing || overlay);
-  let lastStroke = $derived(
-    reveal ? attempt.order.lastIndexOf(current) : attempt.order.length - 1,
+  let hasInk = $derived(
+    reveal
+      ? attempt.history.lifts.some((lift) => lift.cell === current)
+      : attempt.history.lifts.length > 0,
   );
   let grid: DrawGrid;
   let cells = $derived(
@@ -96,6 +98,22 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "z" &&
+      writable &&
+      hasInk &&
+      !confirmKnown?.open
+    ) {
+      event.preventDefault();
+      undo();
+    }
+  }}
+/>
+
 <section
   class="practice"
   style:--scale={padSize / 100}
@@ -115,7 +133,7 @@
       {#if reveal && word}
         <p class="word-answer">
           <strong lang="ja">{task.word}（{word.reading}）</strong>
-          <span>{f.fraction(current + 1, chars.length)}</span>
+          <span class="word-step">{f.fraction(current + 1, chars.length)}</span>
         </p>
       {:else}
         <strong lang="ja">{word?.reading ?? chars[0].reading}</strong>
@@ -131,7 +149,7 @@
         aria-pressed={!overlay}
         onclick={() => setOverlay(false)}
       >
-        <Columns2 size={17} aria-hidden="true" />{m.side}
+        <Columns2 size={16} aria-hidden="true" />{m.side}
       </button>
       <button
         type="button"
@@ -139,7 +157,7 @@
         aria-pressed={overlay}
         onclick={() => setOverlay(true)}
       >
-        <Layers2 size={17} aria-hidden="true" />{m.trace}
+        <Layers2 size={16} aria-hidden="true" />{m.trace}
       </button>
     </div>
   {/if}
@@ -156,6 +174,7 @@
                   role="group"
                   aria-label={m.answer(char.id)}
                 >
+                  <span class="inner-box" aria-hidden="true"></span>
                   <Glyph character={char.id} />
                 </div>{/if}
             {/if}
@@ -163,7 +182,7 @@
         {/snippet}
         <DrawGrid
           bind:this={grid}
-          bind:order={attempt.order}
+          bind:history={attempt.history}
           cell={target}
           {cells}
           {tool}
@@ -179,36 +198,38 @@
         aria-label={m.studyTools}
       >
         <IconButton label={m.previous} disabled={!canBack} onclick={previous}>
-          <ArrowLeft size={21} />
+          <ArrowLeft size={20} />
         </IconButton>
         {#if writable}
-          <IconButton label={m.undo} disabled={lastStroke < 0} onclick={undo}>
-            <Undo2 size={20} />
+          <IconButton label={m.undo} disabled={!hasInk} onclick={undo}>
+            <Undo2 size={19} />
           </IconButton>
-          <IconButton label={m.clear} disabled={lastStroke < 0} onclick={clear}>
-            <Eraser size={20} />
+          <IconButton label={m.clear} disabled={!hasInk} onclick={clear}>
+            <Eraser size={19} />
           </IconButton>
         {/if}
+        <span class="rail-divider" aria-hidden="true"></span>
         <IconButton
           label={m.bury}
           disabled={!canChoose}
           onclick={() => save("bury")}
         >
-          <SkipForward size={20} />
+          <SkipForward size={19} />
         </IconButton>
         <IconButton
           label={m.mastered}
           disabled={!canChoose}
           onclick={() => confirmKnown?.showModal()}
         >
-          <BadgeCheck size={21} />
+          <BadgeCheck size={20} />
         </IconButton>
+        <span class="rail-divider" aria-hidden="true"></span>
         <IconButton
           label={m.pens}
           aria-expanded={settingsOpen}
           onclick={() => (settingsOpen = !settingsOpen)}
         >
-          <Settings2 size={21} />
+          <Settings2 size={20} />
         </IconButton>
       </div>
     </div>
@@ -257,24 +278,27 @@
               label={yes ? m.knew : m.forgot}
               onclick={() => (yes ? save(true) : practice())}
             >
-              {#if yes}<Circle size={28} />{:else}<X size={32} />{/if}
+              {#if yes}<Circle size={27} strokeWidth={2.3} />{:else}<X
+                  size={31}
+                  strokeWidth={2.3}
+                />{/if}
             </IconButton>
           {/each}
         </div>
       {/if}
       <div class="details">
-        <p>
+        <p class="details-main">
           {#if word}<b>{char.hv}</b> · {char.meaning}
           {:else}<b lang="ja">{char.example}</b> · {char.translation}{/if}
         </p>
-        {#if char.on || char.kun}<p lang="ja">
+        {#if char.on || char.kun}<p class="details-readings" lang="ja">
             {[char.on, char.kun].filter(Boolean).join("　")}
           </p>{/if}
       </div>
     {:else}
       <button
         type="button"
-        class="button primary"
+        class="button primary reveal-btn"
         onclick={() => (attempt.revealed = true)}
       >
         <Eye size={18} aria-hidden="true" />{m.reveal}
@@ -320,52 +344,63 @@
     container-type: inline-size;
     width: min(100%, 60rem);
     margin-inline: auto;
-    padding-block: 12px 8px;
+    padding-block: 10px 8px;
     display: grid;
     justify-items: center;
-    gap: 9px;
+    gap: 10px;
     text-align: center;
   }
   .prompt {
     display: grid;
     gap: 4px;
-    width: min(100%, 36rem);
+    width: min(100%, 38rem);
   }
   .prompt h1 {
-    font-size: clamp(1.35rem, 5.6vw, 2rem);
-    letter-spacing: 0.025em;
+    font-size: clamp(1.38rem, 5.4vw, 2.05rem);
+    letter-spacing: 0.04em;
+    font-weight: 700;
   }
   .prompt-line {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     align-items: baseline;
-    gap: 0 10px;
-    font-size: 0.92rem;
+    gap: 2px 10px;
+    font-size: 0.94rem;
     min-width: 0;
   }
   .prompt-line strong {
-    font-size: 1.13rem;
+    font-size: 1.14rem;
     font-weight: 640;
+    color: var(--ink);
   }
-  .word-answer span,
+  .word-answer {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .word-step {
+    padding: 1px 6px;
+    border-radius: var(--radius-small);
+    background: var(--surface-tinted);
+    font-size: 0.78rem;
+    font-weight: 620;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
   .prompt .hint {
     font-size: 0.8rem;
     color: var(--muted);
   }
-  .word-answer span {
-    margin-inline-start: 4px;
-    font-variant-numeric: tabular-nums;
-  }
   .board {
-    --rail-width: 46px;
-    --gap: 8px;
+    --rail-width: 48px;
+    --gap: 10px;
     --hint-width: 0px;
-    --board-width: min(100cqw, 45rem);
+    --board-width: min(100cqw, 46rem);
     --canvas-space: calc(
       var(--board-width) - var(--rail-width) - var(--gap) - var(--hint-width)
     );
-    --single-limit: min(var(--canvas-space), 49svh, 25rem);
+    --single-limit: min(var(--canvas-space), 44svh, 21rem);
     --pad-limit: var(--single-limit);
     --pad: calc(var(--pad-limit) * var(--scale));
     width: 100%;
@@ -373,7 +408,7 @@
     flex-wrap: wrap;
     justify-content: center;
     align-items: flex-start;
-    gap: 12px;
+    gap: 14px;
   }
   .board:has(.showLabels) {
     --hint-width: 92px;
@@ -419,22 +454,35 @@
   }
   .rail {
     display: grid;
+    justify-items: center;
     width: var(--rail-width);
+    padding: 3px 2px;
+    gap: 2px;
+    border-radius: var(--radius);
+  }
+  .rail-divider {
+    width: 24px;
+    height: 1px;
+    margin: 2px 0;
+    background: var(--line);
   }
   .rail :global(button) {
     position: relative;
+    border-radius: var(--radius-small);
   }
   .showLabels :global(button)::after {
     content: attr(aria-label);
     position: absolute;
-    left: calc(100% + 5px);
-    width: 83px;
-    padding: 3px;
-    color: var(--muted);
-    background: var(--surface);
+    left: calc(100% + 6px);
+    width: 82px;
+    padding: 4px 6px;
+    color: var(--ink);
+    background: var(--surface-elevated);
+    border: 1px solid var(--line);
     border-radius: var(--radius-small);
-    font-size: 0.75rem;
-    font-weight: 500;
+    box-shadow: var(--shadow-sm);
+    font-size: 0.74rem;
+    font-weight: 560;
     line-height: 1.2;
     text-align: left;
     pointer-events: none;
@@ -443,32 +491,48 @@
   .pen-settings {
     width: min(100%, 22rem);
     display: grid;
-    gap: 7px;
-    padding: 8px 12px 12px;
+    gap: 10px;
+    padding: 10px 14px 14px;
     text-align: left;
+    transform-origin: top left;
+    animation: pop-in 180ms var(--ease-out);
   }
   .study-actions {
     width: min(100% - 2px, 32rem);
     display: grid;
-    gap: 6px;
+    gap: 8px;
+  }
+  .reveal-btn,
+  .continue {
+    min-height: 50px;
+    border-radius: var(--radius);
   }
   .ratings {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 10px;
   }
   .ratings :global(button) {
-    min-height: 49px;
+    min-height: 50px;
   }
   .details {
-    padding-block: 4px;
+    padding: 9px 14px;
+    border-radius: var(--panel-radius);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 3px;
   }
   .details p {
-    font-size: 0.85rem;
+    font-size: 0.87rem;
     line-height: 1.45;
   }
-  .details b {
+  .details-main b {
     color: var(--ink);
+  }
+  .details-readings {
+    font-size: 0.84rem;
+    color: var(--muted);
   }
   .finger-toggle {
     justify-self: center;
@@ -477,20 +541,27 @@
     .board {
       --single-limit: min(
         calc((var(--canvas-space) - var(--gap)) / 2),
-        49svh,
-        25rem
+        44svh,
+        21rem
       );
     }
     .practice {
-      padding-top: 20px;
+      padding-top: 18px;
+      gap: 12px;
     }
   }
   @media (min-width: 760px) {
     .board:has(.pen-settings) {
-      --board-width: min(calc(100cqw - 216px - 12px), 45rem);
+      --board-width: min(calc(100cqw - 224px - 14px), 46rem);
     }
     .pen-settings {
-      width: 216px;
+      width: 224px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pen-settings {
+      animation-name: fade-only;
+      animation-duration: 120ms;
     }
   }
 </style>

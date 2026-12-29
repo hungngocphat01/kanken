@@ -2,11 +2,12 @@
   import type { Snippet } from "svelte";
   import Pad from "./Pad.svelte";
   import type { InkTool, Stroke } from "./ink";
+  import { takeInkUndo, type InkHistory } from "./ink-history";
 
   let {
     cells,
     cell,
-    order = $bindable(),
+    history = $bindable(),
     tool,
     nib,
     smoothing,
@@ -21,7 +22,7 @@
       locked?: boolean;
     }[];
     cell: Snippet<[number, Snippet]>;
-    order: number[];
+    history: InkHistory;
     tool: InkTool;
     nib: number;
     smoothing: number;
@@ -32,21 +33,19 @@
   let pads: Pad[] = [];
 
   export function undo(index?: number) {
-    const last =
-      index === undefined ? order.length - 1 : order.lastIndexOf(index);
-    if (last < 0) return;
-    const [changed] = order.splice(last, 1);
-    pads[changed].undo();
+    for (const [cell, count] of takeInkUndo(history, index)) {
+      pads[cell].undo(count);
+    }
   }
 
   export function clear(index?: number) {
     if (index === undefined) {
       pads.forEach((pad) => pad.clear());
-      order = [];
+      history.lifts = [];
       return;
     }
     pads[index].clear();
-    order = order.filter((changed) => changed !== index);
+    history.lifts = history.lifts.filter((lift) => lift.cell !== index);
   }
 
   export function cancelFinger() {
@@ -68,7 +67,10 @@
       strokes={state.strokes}
       guide={state.guide}
       locked={state.locked ?? false}
-      changed={() => order.push(i)}
+      changed={(at) => {
+        history.lifts.push({ cell: i, at });
+        history.groupNext = true;
+      }}
     />
   {/snippet}
   {@render cell(i, pad)}

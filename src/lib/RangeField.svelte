@@ -23,7 +23,8 @@
 
 <div class="range-field">
   <label for={id}>
-    {label}<span class="field-value" aria-hidden="true">{display}</span>
+    <span>{label}</span>
+    <span class="field-value" aria-hidden="true">{display}</span>
   </label>
   <input {id} {name} type="range" {min} {max} {step} bind:value {onchange} />
 </div>

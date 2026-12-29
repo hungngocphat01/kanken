@@ -9,7 +9,7 @@ A learner who reads advanced material may still struggle to write first-grade ka
 | Stage | What the learner sees and does |
 | --- | --- |
 | Prompt | **HỌC** · học (or English *study*) · がっこう. Give the Hán Việt reading, character meaning and one typical word entirely in hiragana. |
-| Write | Write one character on the pad. **Hoàn tác** removes the last stroke. **Xóa hết** clears this attempt. **Xem đáp án** works even when recall fails completely. |
+| Write | Write one character on the pad. The first **Hoàn tác** removes the last second of strokes, measured from the latest lift. Further taps remove one stroke each until you write again. **Xóa hết** clears this attempt. **Xem đáp án** works even when recall fails completely. |
 | Compare | Keep the attempt visible alongside **学**. Show 学校 (がっこう), the meaning, on and kun readings and access to related words. The learner judges the result. |
 | Rate | Tap ○ (**Nhớ**) to advance. Tap × (**Không nhớ**) to practice with the reference visible, then **Tiếp tục**. The back arrow restores the previous comparison and handwriting. |
 | Continue | Save the attempt and its character ratings and move to the next card. Leaving before rating keeps the schedule intact. |

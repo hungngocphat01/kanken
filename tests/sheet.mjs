@@ -63,8 +63,15 @@ try {
   assert.equal(alpha[5], alpha[4]);
   assert.ok(alpha.slice(6).every((n) => !n));
   const first = await cells.first().boundingBox();
+  const second = await cells.nth(1).boundingBox();
   const sixth = await cells.nth(5).boundingBox();
-  assert.ok(sixth.y > first.y && sixth.x === first.x);
+  assert.ok(sixth.y > first.y && Math.abs(sixth.x - first.x) < 1);
+  // Touching inner squares in all 4 directions, with a generous outer paper margin.
+  assert.ok(Math.abs(second.x - (first.x + first.width)) < 1);
+  assert.ok(Math.abs(sixth.y - (first.y + first.height)) < 1);
+  const sheetBox = await page.locator(".sheet").boundingBox();
+  assert.ok(first.x - sheetBox.x > first.width * 0.9);
+  assert.ok(first.y - sheetBox.y > first.height * 0.9);
   const top = page.getByRole("group", { name: "Công cụ phía trên" });
   const bottom = page.getByRole("group", { name: "Công cụ phía dưới" });
   const topButton = (name) => top.getByRole("button", { name, exact: true });
@@ -148,9 +155,9 @@ try {
     ["touchEnd", []],
   ])
     await input.send("Input.dispatchTouchEvent", { type, touchPoints: points });
-  const area = (cell = cells.first()) =>
-    cell
-      .locator("canvas")
+  const area = () =>
+    page
+      .locator(".sheet canvas")
       .first()
       .evaluate(
         (c) =>
@@ -195,18 +202,59 @@ try {
   await topButton("Cài đặt bút").click();
   assert.equal(await tool.inputValue(), "pencil");
   await topButton("Cài đặt bút").click();
-  await cells.last().tap();
-  const pencilArea = await area(cells.last());
+  const lastCellBox = await cells.last().boundingBox();
+  await page.touchscreen.tap(
+    lastCellBox.x + lastCellBox.width / 2,
+    lastCellBox.y + lastCellBox.height / 2,
+  );
+  const pencilArea = await area();
   assert.ok(pencilArea > 0);
   await topButton("Hoàn tác nét").click();
   await topButton("Cài đặt bút").click();
   await tool.selectOption("brush");
   await topButton("Cài đặt bút").click();
-  await cells.last().tap();
-  assert.ok((await area(cells.last())) > pencilArea);
+  await page.touchscreen.tap(
+    lastCellBox.x + lastCellBox.width / 2,
+    lastCellBox.y + lastCellBox.height / 2,
+  );
+  assert.ok((await area()) > pencilArea);
   assert.ok(await topButton("Xóa trang").isEnabled());
   await bottomButton("Xóa trang").click();
   assert.ok(await topButton("Xóa trang").isDisabled());
+  // Guide opacity slider scales initial + gradual fade relative to setting with a minimum floor.
+  await topButton("Cài đặt bút").click();
+  await page.getByRole("slider", { name: "Độ đậm chữ mẫu" }).fill("84");
+  const scaledAlpha = await cells.evaluateAll((nodes) =>
+    nodes.map((n) =>
+      n.querySelector(".guide")
+        ? Number(getComputedStyle(n.querySelector(".guide")).opacity)
+        : 0,
+    ),
+  );
+  assert.ok(Math.abs(scaledAlpha[0] - 0.84) < 0.01);
+  assert.ok(scaledAlpha[1] < scaledAlpha[0] && scaledAlpha[1] > 0.4);
+  assert.ok(scaledAlpha[4] >= 0.045);
+  assert.equal(scaledAlpha[6], 0);
+  await page.getByRole("slider", { name: "Độ đậm chữ mẫu" }).fill("42");
+  await topButton("Cài đặt bút").click();
+  // Selecting a word tab keeps the word strip stable; the strip's shuffle button refreshes words.
+  const wordStrip = page.getByRole("group", { name: "Từ luyện kèm" });
+  if (await wordStrip.isVisible()) {
+    const beforeWords = await wordStrip.locator(".word-tab").allInnerTexts();
+    if (beforeWords.length > 1) {
+      await wordStrip.locator(".word-tab").nth(1).click();
+      assert.deepEqual(
+        await wordStrip.locator(".word-tab").allInnerTexts(),
+        beforeWords,
+      );
+    }
+  }
+  // Switch to a related word (or custom hiragana word) inside the notebook.
+  await button("Chọn chữ hoặc từ khác").click();
+  await page.getByRole("searchbox", { name: "Chọn chữ hoặc từ khác" }).fill("食べる");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Luyện chữ 食べる" }).waitFor();
+  assert.equal(await cells.count(), 12);
   await click("Quay lại");
   assert.deepEqual(await snapshot(), before);
   await click("Về hôm nay");

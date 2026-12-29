@@ -74,6 +74,25 @@
       values: [day.count],
     })),
   ]);
+  let selected = $state<Record<"activity" | "recall" | "forecast", number | null>>({
+    activity: null,
+    recall: null,
+    forecast: null,
+  });
+  function formatSummary(
+    column: Column,
+    labels: string[],
+    variant: "activity" | "recall" | "forecast",
+  ) {
+    const parts = column.values.map((value, idx) => {
+      if (value === null) return m.analyticsNoReviews;
+      if (variant === "recall") return `${f.percent(value)} (${column.detail})`;
+      return labels.length > 1
+        ? `${labels[idx]}: ${f.number(value)}`
+        : f.number(value);
+    });
+    return `${column.label} · ${parts.join(" · ")}`;
+  }
 </script>
 
 {#snippet chart(
@@ -82,6 +101,11 @@
   ceiling: number,
   variant: "activity" | "recall" | "forecast",
 )}
+  {@const activeIndex = selected[variant]}
+  {@const activeColumn =
+    activeIndex !== null && activeIndex < columns.length
+      ? columns[activeIndex]
+      : null}
   <div class="plot" aria-hidden="true">
     <div class="scale">
       <span>
@@ -98,18 +122,14 @@
         class:forecast={variant === "forecast"}
         style:--columns={columns.length}
       >
-        {#each columns as column}
+        {#each columns as column, idx}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Visual bar inspection for touch/mouse; full tabular data lives in the accessible table below.) -->
           <div
             class="column"
-            title={`${column.label} · ${column.values
-              .map((value) =>
-                value === null
-                  ? m.analyticsNoReviews
-                  : variant === "recall"
-                    ? `${f.percent(value)} (${column.detail})`
-                    : f.number(value),
-              )
-              .join(" / ")}`}
+            class:selected={activeIndex === idx}
+            title={formatSummary(column, labels, variant)}
+            onclick={() =>
+              (selected[variant] = activeIndex === idx ? null : idx)}
           >
             <div class="bars">
               {#each column.values as value}
@@ -128,6 +148,11 @@
       </div>
     </div>
   </div>
+  {#if activeColumn}
+    <p class="chart-callout" aria-hidden="true">
+      {formatSummary(activeColumn, labels, variant)}
+    </p>
+  {/if}
   <details class="chart-data">
     <summary>{m.analyticsData}</summary>
     <div class="chart-overflow">
@@ -158,7 +183,7 @@
   </details>
 {/snippet}
 
-<div class="page-heading">
+<div class="page-heading analytics-heading">
   <h1 tabindex="-1">{m.analytics}</h1>
   <div class="segmented range" role="group" aria-label={m.analyticsRange}>
     {#each [7, 30] as const as days}
@@ -166,7 +191,11 @@
         class="button"
         type="button"
         aria-pressed={duration === days}
-        onclick={() => (duration = days)}
+        onclick={() => {
+          duration = days;
+          selected.activity = null;
+          selected.recall = null;
+        }}
       >
         {m.analyticsDays(days)}
       </button>
@@ -175,11 +204,15 @@
 </div>
 
 <section class="panel analytics-card">
-  <h2>{m.analyticsProgress}</h2>
+  <div class="card-head">
+    <h2>{m.analyticsProgress}</h2>
+    {#if anyStudy}
+      <div class="legend">
+        <span>{m.analyticsIntroduced}</span><span>{m.analyticsGraduated}</span>
+      </div>
+    {/if}
+  </div>
   {#if anyStudy}
-    <div class="legend">
-      <span>{m.analyticsIntroduced}</span><span>{m.analyticsGraduated}</span>
-    </div>
     {@render chart(
       activity,
       [m.analyticsIntroduced, m.analyticsGraduated],
@@ -192,15 +225,21 @@
 </section>
 
 <section class="panel analytics-card">
-  <h2>{m.analyticsRecall}</h2>
-  <p>{m.analyticsRecallHelp}</p>
+  <div class="card-head">
+    <div>
+      <h2>{m.analyticsRecall}</h2>
+      <p>{m.analyticsRecallHelp}</p>
+    </div>
+    {#if reviewed}
+      <p class="stat">
+        <strong>{f.percent(remembered / reviewed)}</strong> · {f.fraction(
+          remembered,
+          reviewed,
+        )}
+      </p>
+    {/if}
+  </div>
   {#if reviewed}
-    <p class="stat">
-      <strong>{f.percent(remembered / reviewed)}</strong> · {f.fraction(
-        remembered,
-        reviewed,
-      )}
-    </p>
     {@render chart(recall, [m.analyticsRecall], 1, "recall")}
   {:else}
     <p>{m.analyticsNoReviews}</p>
@@ -208,60 +247,90 @@
 </section>
 
 <section class="panel analytics-card">
-  <h2>{m.analyticsForecast}</h2>
-  <p>{m.analyticsForecastHelp}</p>
+  <div class="card-head">
+    <div>
+      <h2>{m.analyticsForecast}</h2>
+      <p>{m.analyticsForecastHelp}</p>
+    </div>
+  </div>
   {@render chart(upcoming, [m.analyticsScheduled], forecastPeak, "forecast")}
 </section>
 
 <style>
+  .analytics-heading {
+    gap: 12px;
+  }
   .range {
     justify-self: start;
   }
   .analytics-card {
-    padding: clamp(12px, 4vw, 20px);
+    padding: clamp(16px, 4vw, 24px);
     min-width: 0;
     display: grid;
-    gap: 10px;
+    gap: 14px;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 14px;
+  }
+  .card-head h2 + p {
+    margin-top: 3px;
   }
   .analytics-card p,
   .legend,
   .chart-data {
-    font-size: 0.85rem;
+    font-size: 0.86rem;
   }
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 14px;
+    gap: 6px 14px;
+    color: var(--muted);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
   .legend span::before {
     content: "";
     display: inline-block;
-    width: 0.65em;
-    height: 0.65em;
-    margin-inline-end: 0.4em;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
     background: var(--ochre);
   }
   .legend span + span::before {
     background: var(--accent);
   }
+  .stat {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
   .stat strong {
     color: var(--accent);
-    font-size: 1.15rem;
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
   .chart-overflow {
     overflow-x: auto;
+    overscroll-behavior-x: contain;
   }
   .plot {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 5px;
+    gap: 8px;
   }
   .scale {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     align-items: end;
-    height: 108px;
+    height: 116px;
     color: var(--muted);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
@@ -279,12 +348,25 @@
     grid-template-columns: repeat(var(--columns), minmax(6px, 1fr));
     min-width: calc(var(--columns) * 6px);
   }
+  .column {
+    cursor: pointer;
+    border-radius: var(--radius-small);
+    transition: background-color 140ms ease;
+  }
+  .column.selected {
+    background: rgb(37 75 58 / 0.08);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .column:hover {
+      background: rgb(37 75 58 / 0.05);
+    }
+  }
   .bars {
-    height: 108px;
+    height: 116px;
     display: flex;
     align-items: end;
     justify-content: center;
-    gap: 2px;
+    gap: 3px;
     border-bottom: 1px solid var(--line-strong);
     background: repeating-linear-gradient(
       to top,
@@ -293,10 +375,10 @@
     );
   }
   .bar {
-    width: min(30%, 18px);
+    width: min(34%, 18px);
     height: var(--height);
     background: var(--accent);
-    border-radius: 3px 3px 0 0;
+    border-radius: 2px 2px 0 0;
   }
   .activity .bar:first-child {
     background: var(--ochre);
@@ -309,11 +391,15 @@
   }
   .tick {
     display: block;
-    padding: 3px 1px;
+    padding: 5px 1px 2px;
     line-height: 1.2;
     text-align: center;
     color: var(--muted);
-    font-size: 0.68rem;
+    font-size: 0.7rem;
+  }
+  .column.selected .tick {
+    color: var(--ink);
+    font-weight: 600;
   }
   .long .tick {
     position: relative;
@@ -329,21 +415,45 @@
     left: 100%;
     transform: translateX(-100%);
   }
+  .chart-callout {
+    padding: 6px 10px;
+    border-radius: var(--radius-small);
+    background: var(--background);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+    width: fit-content;
+  }
   .chart-data summary {
     color: var(--accent);
+    font-weight: 580;
     width: fit-content;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
     cursor: pointer;
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    margin-block-start: 5px;
+    margin-block-start: 6px;
     font-variant-numeric: tabular-nums;
   }
   th,
   td {
     text-align: start;
-    padding: 5px;
+    padding: 7px 6px;
     border-bottom: 1px solid var(--line);
+  }
+  thead th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.8rem;
+  }
+  tbody tr:last-child th,
+  tbody tr:last-child td {
+    border-bottom: 0;
   }
 </style>
