@@ -93,14 +93,10 @@ function midnight(now: Date) {
 }
 
 function pendingLearning(p: Progress, user = restore(p)) {
-  const rated = new Set(
-    user.reviews.filter((r) => r.session === p.session).map((r) => r.id),
-  );
   const queued = new Set(p.queue.flatMap((task) => task.ids));
   return [...user.cards]
     .filter(
       ([id, card]) =>
-        rated.has(id) &&
         !queued.has(id) &&
         !user.deferred.has(id) &&
         isLearning(card),

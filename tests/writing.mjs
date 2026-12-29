@@ -87,15 +87,24 @@ try {
   assert.equal(await inkTool.inputValue(), "brush");
   assert.equal(await slider("Độ mượt").inputValue(), "90");
   assert.equal(await slider("Kích thước ô").inputValue(), "65");
-  for (let i = 0; i < 4; i++) await click("Để buổi sau");
+  for (let i = 0; i < 4; i++) {
+    await click("Xem đáp án");
+    await click("Nhớ");
+  }
+  await page.getByRole("heading", { name: "Chờ đến lượt ôn tiếp theo" }).waitFor();
   await click("Về hôm nay");
   await open();
   await click("Tiếp tục");
   await page.getByRole("heading", { name: "Chờ đến lượt ôn tiếp theo" }).waitFor();
   await page.clock.setFixedTime(Date.now() + 11 * 60000);
-  await click("Xem đáp án");
-  await click("Nhớ");
+  for (let i = 0; i < 5; i++) {
+    await click("Xem đáp án");
+    await click("Nhớ");
+  }
   await click("Về hôm nay");
+  await click("Học thêm hôm nay");
+  await page.getByLabel("Số chữ mới muốn thêm").fill("1");
+  await click("Thêm chữ");
   await click("Bắt đầu luyện viết");
   assert.match(await labels(), /Cài đặt bút/);
   console.log(

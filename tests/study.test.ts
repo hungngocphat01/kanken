@@ -173,3 +173,30 @@ test("today-only increases add up, expire at local midnight and leave the base s
     "24 giờ",
   );
 });
+
+test("pending learning from an earlier session does not block new cards and resumes when due", () => {
+  const started = begin(initial, [{ ids: ["学"], word: "" }]);
+  const learning = submit(started, [false], now); // due in 1 minute
+  // Reviewed just before midnight (23:59:50), so at 00:00:10 the next day
+  // it is still due in 40 seconds while today's 0/5 daily budget is fresh.
+  const beforeMidnight = new Date(2026, 11, 16, 23, 59, 50);
+  const nextDay = new Date(2026, 11, 17, 0, 0, 10);
+  const late = submit(
+    begin(initial, [{ ids: ["学"], word: "" }]),
+    [false],
+    beforeMidnight,
+  );
+  const planned = plan(index, late, nextDay);
+  assert.equal(planned.today, 0);
+  assert.equal(planned.counts.new, 5);
+  assert.ok(planned.nextLearning && planned.nextLearning > nextDay);
+  // Starting today's new cards works immediately while tracking the learning card.
+  const fresh = begin(late, planned.exercises);
+  assert.equal(sessionCounts(fresh).new, 5);
+  assert.equal(sessionCounts(fresh).learning, 1);
+  // One minute later, the pending learning card interrupts as the next prompt.
+  const dueTime = new Date(+beforeMidnight + 60000);
+  const resumed = resumeLearning(fresh, dueTime);
+  assert.deepEqual(resumed.queue[0], { ids: ["学"], word: "", retry: true });
+  assert.equal(nextLearning(learning)?.getTime(), +minutes(1));
+});

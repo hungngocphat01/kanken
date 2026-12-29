@@ -330,13 +330,14 @@
   function start() {
     if (!p || !planned) return;
     if (!p.queue.length) {
-      if (planned.nextLearning) {
-        const next = resumeLearning(p, new Date());
-        if (next !== p && !persist(next)) return;
-      } else {
-        if (!persist(begin(p, planned.exercises))) return;
+      if (planned.exercises.length) {
+        const next = resumeLearning(begin(p, planned.exercises), new Date());
+        if (!persist(next)) return;
         attempts = [];
         explainTools();
+      } else if (planned.nextLearning) {
+        const next = resumeLearning(p, new Date());
+        if (next !== p && !persist(next)) return;
       }
     }
     enterSession();
@@ -605,20 +606,19 @@
                       aria-hidden="true"
                     />{/if}
                   {#if p.queue.length}{m.remaining(p.queue.length)}
+                  {:else if planned.exercises.length}
+                    {#if planned.counts.reviews}{m.due(planned.counts.reviews)}
+                    {:else}{m.newCards(planned.counts.new)}{/if}
                   {:else if planned.nextLearning}
                     {planned.nextLearning <= now
                       ? m.dueNow
                       : m.upcoming(timeLeft(planned.nextLearning, now, m))}
                   {:else if noPair}{m.noPair}
-                  {:else if !readyToStudy}{m.dailyDone}
-                  {:else if planned.counts.reviews}{m.due(
-                      planned.counts.reviews,
-                    )}
-                  {:else}{m.newCards(planned.counts.new)}{/if}
+                  {:else}{m.dailyDone}{/if}
                 </h2>
                 {#if readyToStudy}
                   <button type="button" class="button primary" onclick={start}>
-                    {p.queue.length || planned.nextLearning ? m.next : m.start}<ArrowRight
+                    {p.queue.length || !planned.exercises.length ? m.next : m.start}<ArrowRight
                       size={18}
                       aria-hidden="true"
                     />
@@ -633,7 +633,7 @@
                   </button>
                 {/if}
               </div>
-              {#if target || planned.learning || planned.graduated.length || (planned.upcoming && !planned.nextLearning)}
+              {#if target || planned.learning || planned.graduated.length || (planned.upcoming && (planned.exercises.length > 0 || !planned.nextLearning))}
                 <div class="today-summary">
                   {#if target}
                     <div class="daily-progress">
@@ -654,7 +654,7 @@
                       <span>{m.graduatedCount(planned.graduated.length)}</span>
                     </p>
                   {/if}
-                  {#if planned.upcoming && !planned.nextLearning}
+                  {#if planned.upcoming && (planned.exercises.length > 0 || !planned.nextLearning)}
                     <p class="next-review">
                       <Clock3 size={16} aria-hidden="true" />
                       <span>{m.upcoming(timeLeft(planned.upcoming, now, m))}</span>
